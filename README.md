@@ -72,7 +72,9 @@ Also keep **Mouse and keyboard** turned on in Tandem on the phone, since that is
 
 **Talk through the Mac.** With the phone on the cable, open Settings in Tandem on the Mac, then Calls, and click **Start** next to *Call helper on the phone*. **Test** checks both directions without making a call. This needs Android 13 or later, and `adb` on the Mac.
 
-Android lets only the system and adb's shell user touch call sound, so a small helper from the Tandem app runs as that user. It keeps running after you unplug the cable. When the phone restarts it stops, and Tandem starts it again the next time the phone is on the cable. macOS 26 refuses call sound over Bluetooth for apps like this, so Tandem doesn't use Bluetooth at all.
+Android lets only the system and adb's shell user touch call sound, so a small helper from the Tandem app runs as that user. It stops when the phone restarts, or when its USB mode changes (for example from *No data transfer* to *File transfer*), because Android then restarts its debugging service. Tandem starts it again the next time the phone is on the cable. macOS 26 refuses call sound over Bluetooth for apps like this, so Tandem doesn't use Bluetooth at all.
+
+**Keeping Mouse and keyboard on.** Some phones, Xiaomi among them, switch this off whenever you use "clear all" in recent apps. Click **Start** above once and Tandem switches its own control service back on by itself. To allow that, Start grants the app Android's `WRITE_SECURE_SETTINGS` permission, which Tandem uses for nothing else. If you switch Mouse and keyboard off yourself in Accessibility, it stays off.
 
 ## Limits
 

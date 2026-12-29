@@ -18,7 +18,7 @@ class NotifyService : NotificationListenerService() {
     private val icons = HashMap<String, String>()
     private val seen = HashMap<String, Int>()          // key -> content hash, so progress updates don't repeat
 
-    override fun onListenerConnected() { Hub.init(this); live = this; Hub.broadcast(Hub.status()) }
+    override fun onListenerConnected() { Hub.init(this); live = this; LinkService.wake(this); Hub.broadcast(Hub.status()) }
     override fun onListenerDisconnected() { live = null; Hub.broadcast(Hub.status()) }
 
     override fun onNotificationPosted(s: StatusBarNotification) {

@@ -413,7 +413,7 @@ struct CallHelperRow: View {
             }
             if !phone.canVoice {
                 if case .failed(let why) = setup.step { Text(why).foregroundStyle(.orange) }
-                else { Text(phone.online && phone.sdk < 33 ? "This needs Android 13 or later." : "Connect the phone by cable once. It runs until the phone restarts.").font(.callout).foregroundStyle(.secondary) }
+                else { Text(phone.online && phone.sdk < 33 ? "This needs Android 13 or later." : "Connect the phone by cable once. It runs until the phone restarts, and also keeps Mouse and keyboard switched on.").font(.callout).foregroundStyle(.secondary) }
             }
         }
     }

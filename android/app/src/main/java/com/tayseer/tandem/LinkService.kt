@@ -22,6 +22,9 @@ class LinkService : Service() {
         @Volatile var live: LinkService? = null
         const val PORT = 47800
         const val SERVICE = "_tandem._tcp"
+        /** Android always brings the notification and control services back, but gives up on this one after a few kills. */
+        fun wake(c: Context) { if (live == null && Hub.store.macs().isNotEmpty()) start(c) }
+
         fun start(c: Context) = runCatching { c.startForegroundService(Intent(c, LinkService::class.java)) }
             .onFailure { Log.w("Tandem", "could not start service", it) }
     }
@@ -45,6 +48,7 @@ class LinkService : Service() {
         }
         goForeground(false)
         live = this
+        for (wait in longArrayOf(1_500, 8_000)) Hub.main.postDelayed({ if (live === this) ControlService.restore(this) }, wait)
         Mirror.restoreVolume(this)
         nsd = getSystemService(NsdManager::class.java)
         thread(name = "server") { serve() }
@@ -184,6 +188,7 @@ class LinkService : Service() {
         @Suppress("DEPRECATION")
         getSystemService(PowerManager::class.java).newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "tandem:ask").acquire(8_000)
+        ControlService.restore(this)
         openConsent(ask0, 16)
     }
 

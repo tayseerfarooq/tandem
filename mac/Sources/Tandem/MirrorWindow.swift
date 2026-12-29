@@ -233,8 +233,8 @@ struct MirrorOverlay: View {
         VStack(spacing: 14) {
             if phone.locked { unlock } else {
             Image(systemName: "iphone.gen2.radiowaves.left.and.right").font(.system(size: 34, weight: .light))
-            Text("Look at your phone").font(.title3.weight(.semibold))
-            Text("Tap Start on the screen-sharing question.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Text("Starting…").font(.title3.weight(.semibold))
+            Text("If the phone asks to share its screen, tap Start.").multilineTextAlignment(.center).foregroundStyle(.secondary)
             ProgressView().controlSize(.small).padding(.top, 6)
             }
         }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).background(.black).environment(\.colorScheme, .dark)

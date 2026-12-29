@@ -43,6 +43,8 @@ final class HelperSetup: ObservableObject {
         for r in rows where r[1] == "device" {
             // Only this very phone: Tandem's key file there carries its ID.
             guard run(adb, ["-s", r[0], "shell", "ls /sdcard/Android/data/com.tayseer.tandem/files/helper-\(id).key 2>/dev/null"]).contains(id) else { continue }
+            // Lets Tandem switch its own control service back on after the phone's "clear all" turns it off.
+            _ = run(adb, ["-s", r[0], "shell", "pm grant com.tayseer.tandem android.permission.WRITE_SECURE_SETTINGS"])
             _ = run(adb, ["-s", r[0], "shell", "A=$(pm path com.tayseer.tandem | head -1 | cut -d: -f2); CLASSPATH=$A setsid nohup app_process /system/bin --nice-name=tandem_call_helper com.tayseer.tandem.CallHelper </dev/null >/dev/null 2>&1 &"])
             return nil
         }

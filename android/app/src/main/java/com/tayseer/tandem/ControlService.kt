@@ -2,11 +2,16 @@ package com.tayseer.tandem
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -15,10 +20,37 @@ import org.json.JSONObject
 
 /** Turns the Mac's pointer and keyboard into gestures and text. Everything runs on the main thread. */
 class ControlService : AccessibilityService() {
-    companion object { @Volatile var live: ControlService? = null }
+    companion object {
+        @Volatile var live: ControlService? = null
+        private var switchedOff = false          // while the app was running, so by the owner
 
-    override fun onServiceConnected() { live = this; Hub.init(this); Hub.broadcast(Hub.status()) }
-    override fun onDestroy() { live = null; Hub.broadcast(Hub.status()); super.onDestroy() }
+        fun canStay(c: Context) = c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+        /**
+         * Some phones (Xiaomi) switch this service off whenever "clear all" closes the app. If the owner had it on and
+         * allowed it over adb, switch it back on. Other apps' services are left as they are.
+         */
+        fun restore(c: Context) {
+            if (live != null || switchedOff || !Hub.store.prefs.getBoolean("control", false) || !canStay(c)) return
+            runCatching {
+                val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                val me = ComponentName(c, ControlService::class.java)
+                val on = Settings.Secure.getString(c.contentResolver, key).orEmpty().split(':').filter { it.isNotBlank() }
+                if (on.any { ComponentName.unflattenFromString(it) == me }) return
+                Settings.Secure.putString(c.contentResolver, key, (on + me.flattenToString()).joinToString(":"))
+                Settings.Secure.putInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+                Log.i("Tandem", "control switched back on")
+            }.onFailure { Log.w("Tandem", "could not switch control back on", it) }
+        }
+    }
+
+    override fun onServiceConnected() { live = this; switchedOff = false; Hub.init(this); Hub.store.prefs.edit().putBoolean("control", true).apply(); LinkService.wake(this); Hub.broadcast(Hub.status()) }
+    override fun onDestroy() {
+        live = null; switchedOff = true; Hub.broadcast(Hub.status())
+        // Still running a while later means the owner switched it off in Settings, not that the phone closed the app. Respect that.
+        Hub.main.postDelayed({ if (live == null) Hub.store.prefs.edit().putBoolean("control", false).apply() }, 5_000)
+        super.onDestroy()
+    }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
