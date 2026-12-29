@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.tayseer.tandem.mac</string>
+<key>CFBundleName</key><string>Tandem</string>
+<key>CFBundleExecutable</key><string>Tandem</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSBonjourServices</key><array><string>_tandem._tcp</string></array>
+<key>NSLocalNetworkUsageDescription</key><string>Tandem finds your Android phone on this Wi-Fi and connects to it.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Tandem uses Bluetooth to carry phone call audio to this Mac.</string>
+<key>NSMicrophoneUsageDescription</key><string>Tandem uses the microphone so you can talk on phone calls from this Mac.</string>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Phone number</string><key>CFBundleURLSchemes</key><array><string>tel</string></array></dict></array>
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>File to send to phone</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.data</string></array></dict></array>
+</dict></plist>

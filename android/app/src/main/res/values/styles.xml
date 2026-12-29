@@ -1,0 +1,11 @@
+<resources>
+    <style name="Tandem" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Clear" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <color name="brand">#123C39</color>
+    <string name="control_desc">Lets your paired Mac tap, swipe and type on this phone while you mirror its screen. Tandem does not read or store what is on your screen.</string>
+</resources>
