@@ -12,7 +12,7 @@ extension Color { static let brand = Color(nsColor: NSColor(name: nil) { $0.best
         Window("Tandem", id: "main") { MainView().environmentObject(app).tint(.brand) }
             .windowResizability(.contentMinSize).defaultSize(width: 460, height: 680)
             .commands { CommandMenu("Phone") {
-                Button("Mirror Screen") { app.selected.map(app.mirror) }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(app.selected?.online != true)
+                if let p = app.selected { MirrorCommand(app: app, phone: p) }
             } }
         MenuBarExtra { MenuView().environmentObject(app) } label: { MenuIcon(app: app) }
         SwiftUI.Settings { SettingsView().environmentObject(app).tint(.brand) }
@@ -23,6 +23,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) { AppModel.shared.start() }
     func application(_ a: NSApplication, open urls: [URL]) { AppModel.shared.open(urls) }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }   // stays in the menu bar for calls
+}
+
+/// Watches the phone itself, so the menu item follows its connection.
+private struct MirrorCommand: View {
+    let app: AppModel
+    @ObservedObject var phone: Phone
+    var body: some View { Button("Mirror Screen") { app.mirror(phone) }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(!phone.online) }
 }
 
 struct MenuView: View {
