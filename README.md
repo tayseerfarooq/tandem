@@ -70,11 +70,11 @@ adb shell appops set com.tayseer.tandem PROJECT_MEDIA allow
 
 After that, your paired Mac can show the phone's screen without anyone tapping the phone.
 
-**Call audio.** In Tandem on the Mac, open Settings, Calls, and click **Set Up Bluetooth**. Tap Allow on the phone, then Pair if both show the same number. Tandem only ever uses that phone, never your other Bluetooth devices. Bluetooth connects only for calls you answer or place on the Mac.
+**Call audio.** In Tandem on the Mac, open Settings, Calls, and click **Set Up Bluetooth**. Then tap Pair on the phone and accept the request macOS shows. Both have the same number, and you have about 30 seconds. Tandem only ever uses that phone, never your other Bluetooth devices. Bluetooth connects only for calls you answer or place on the Mac. Click **Test** next to Bluetooth to check the connection without making a call.
 
 ## Limits
 
-- Call audio relies on macOS's old hands-free API and **has not been confirmed on a real call yet**. Reports are welcome.
+- Call audio relies on macOS's old hands-free API. Pairing and connecting work on macOS 26.2 with a Xiaomi 11 Lite NE, but **sound has not been confirmed on a real call yet**. Reports are welcome.
 - Messages covers SMS. Picture messages (MMS) and RCS chats aren't shown, and reading a text on the Mac doesn't mark it read on the phone. WhatsApp and similar apps appear under Notifications.
 - Texts are sent from your SIM, so your carrier's normal prices apply.
 - Screens that apps protect, such as banking apps, show as black. That is Android's rule.
@@ -82,7 +82,7 @@ After that, your paired Mac can show the phone's screen without anyone tapping t
 - From Android 15, locking the phone ends the sharing session.
 - Android doesn't let apps read the clipboard in the background. To copy from phone to Mac, use the **Clipboard to Mac** quick settings tile.
 - Remote unlock works with a PIN or password, not a pattern.
-- Tested on a Xiaomi 11 Lite NE (Android 13) for pairing, mirroring and call history, and on an Android 15 emulator for everything except call audio.
+- Tested on a Xiaomi 11 Lite NE (Android 13) for pairing, mirroring, call history and the Bluetooth connection, and on an Android 15 emulator for everything except call audio.
 
 ## How it stays private
 

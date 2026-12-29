@@ -180,10 +180,9 @@ final class Phone: ObservableObject, Identifiable {
                 default: break
                 }
             } else { problem = nil }
-        case "btBonded": app.bluetooth.bonded(self, b("ok"))
-        case "btReady":
-            if b("ok"), !s("name").isEmpty { Settings.d.set(s("name"), forKey: "btName.\(id)") }
-            app.bluetooth.ready(self, ok: b("ok"), name: s("name"))
+        case "btBonded":
+            if !s("name").isEmpty { Settings.d.set(s("name"), forKey: "btName.\(id)") }
+            app.bluetooth.bonded(self, ok: b("ok"), why: s("why"))
         case "call":
             let st = s("state")
             call = st == "idle" ? nil : Call(state: st, number: s("number"), name: s("name"), incoming: b("incoming"),

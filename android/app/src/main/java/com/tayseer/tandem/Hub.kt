@@ -138,17 +138,9 @@ object Hub {
             "notifReply" -> NotifyService.live?.reply(m.getString("key"), m.getString("text"))
             "notifDismiss" -> NotifyService.live?.dismiss(m.getString("key"))
             "clip" -> main.post { setClip(m.getString("text")) }
-            "btCheck" -> main.post {       // the phone's list can lag a moment behind the Mac's
-                val want = m.getString("mac").filter { it.isLetterOrDigit() }.uppercase()
-                fun look(n: Int) {
-                    @SuppressLint("MissingPermission")
-                    val ok = runCatching { app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.bondedDevices.any { it.address.replace(":", "").uppercase() == want } }.getOrDefault(false)
-                    if (ok || n == 0) l.send(json("btBonded", "ok" to ok)) else main.postDelayed({ look(n - 1) }, 500)
-                }
-                look(10)
-            }
-            "btSetup" -> main.post { runCatching {
-                (ControlService.live ?: LinkService.live ?: app).startActivity(Intent(app, FindableActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("mac", l.macName))
+            "btPair" -> main.post { runCatching {
+                (ControlService.live ?: LinkService.live ?: app).startActivity(Intent(app, BluetoothActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("link", l.macId).putExtra("mac", m.getString("mac")))
             } }
             "ring" -> main.post { ring(m.optBoolean("on", true)) }
             "file" -> files.begin(l, m)

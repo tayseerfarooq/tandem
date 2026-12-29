@@ -401,13 +401,8 @@ struct BluetoothRow: View {
     let done: (String) -> Void
     var body: some View {
         switch setup.step {
-        case .asking, .looking, .pairing:
-            HStack { ProgressView().controlSize(.small); Text(setup.step == .asking ? "Tap Allow on the phone…" : setup.step == .looking ? "Looking for \(phone.name)…" : "Pairing…"); Spacer(); Button("Cancel") { setup.cancel() } }
-        case .confirm(let code):
-            VStack(alignment: .leading, spacing: 8) {
-                Text(code.prefix(3) + " " + code.suffix(3)).font(.system(.title, design: .monospaced).weight(.semibold))
-                HStack { Text("Tap Pair on the phone now, if it shows this number."); Spacer(); Button("Cancel") { setup.cancel() } }
-            }
+        case .asking:
+            HStack(alignment: .top) { ProgressView().controlSize(.small); Text("Tap Pair on the phone, and accept the request on this Mac. Both show the same number."); Spacer(); Button("Cancel") { setup.cancel() } }
         default:
             VStack(alignment: .leading, spacing: 6) {
                 HStack { Text("Talk through this Mac"); Spacer(); Button("Set Up Bluetooth…") { setup.start(phone, finished: done) }.disabled(!phone.online) }
@@ -419,5 +414,14 @@ struct BluetoothRow: View {
 
 struct CallAudioState: View {
     @ObservedObject var audio: HandsFree
-    var body: some View { LabeledContent("Bluetooth", value: ["standby": "Connects when you answer or call from here", "ready": "Connected", "talking": "Call is on this Mac", "connecting": "Connecting…", "failed": "Couldn't connect"][audio.state] ?? "Off") }
+    private var text: String {
+        switch audio.state {
+        case "ready": "Connected"
+        case "talking": "Call is on this Mac"
+        case "connecting": "Connecting…"
+        case "failed": "Couldn't connect. Is the phone nearby with Bluetooth on?"
+        default: audio.tested == true ? "Works. Connects for calls only" : "Connects for calls only"
+        }
+    }
+    var body: some View { LabeledContent("Bluetooth") { HStack { Text(text); Button("Test") { audio.test() }.disabled(["connecting", "ready", "talking"].contains(audio.state)) } } }
 }
