@@ -49,7 +49,10 @@ object CallHelper {
         if (android.os.Build.VERSION.SDK_INT < 33) { println("needs Android 13"); System.exit(1) }
         audio = AudioManager::class.java.getConstructor(Context::class.java).newInstance(shellContext())
         if (args.firstOrNull() == "check") { check(); System.exit(0) }
-        thread { while (true) { runCatching { serve() }; run?.stop(); if (!File(System.getenv("CLASSPATH") ?: "").exists()) System.exit(0); Thread.sleep(3000) } }
+        thread { while (true) { runCatching { serve() }; run?.stop(); Thread.sleep(3000) } }
+        // Tandem was updated or removed: leave, so the Mac starts the new version. Never in the middle of a call.
+        val apk = File(System.getenv("CLASSPATH") ?: "")
+        thread { while (true) { Thread.sleep(3000); if (!apk.exists() && run == null) System.exit(0) } }
         Looper.loop()
     }
 
@@ -80,7 +83,7 @@ object CallHelper {
             val theirs = p.read(32)
             require(java.security.MessageDigest.isEqual(p.read(32), Crypto.hmac(key, "app".toByteArray() + mine + theirs)))
             p.raw(Crypto.hmac(key, "helper".toByteArray() + theirs + mine))
-            s.soTimeout = 0
+            s.soTimeout = 0; urgent()
             while (true) {
                 val (t, d) = p.next()
                 when (t) {
@@ -105,7 +108,7 @@ object CallHelper {
     /** One call. Everything it changes on the phone is put back when it stops. */
     private class Run(val pipe: HelperPipe, private var muted: Boolean, private val test: Boolean) {
         @Volatile private var on = true
-        private val queue = ArrayBlockingQueue<ByteArray>(15)     // 300 ms; the oldest goes first when the network catches up
+        private val queue = ArrayBlockingQueue<ByteArray>(15)     // 150 ms; the oldest goes first when the network catches up
         private var worker: Thread? = null
 
         fun start() { worker = thread { work() } }
@@ -124,13 +127,28 @@ object CallHelper {
                 if (!on) return
                 rec = hear(); check(rec.state == AudioRecord.STATE_INITIALIZED) { "can't hear the call" }
                 track = speak(); check(track.state == AudioTrack.STATE_INITIALIZED) { "can't speak into the call" }
+                track.bufferSizeInFrames = VOICE_RATE / 25          // 40 ms; Android rounds it up to what the phone can do
                 rec.startRecording(); track.play()
                 runCatching { audio.isMicrophoneMute = muted }
                 runCatching { audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, audio.getStreamMinVolume(AudioManager.STREAM_VOICE_CALL), 0) }
                 val out = track
-                speaker = thread { while (on) { val d = queue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue; if (out.write(d, 0, d.size) < 0) break } }
-                tell("talking")
-                val b = ByteArray(VOICE_RATE / 50 * 2)
+                speaker = thread {
+                    urgent(); var low = Int.MAX_VALUE; var n = 0; var dropped = 0; var sum = 0L; var all = 0; var gaps = out.underrunCount
+                    while (on) {
+                        val d = queue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                        if (out.write(d, 0, d.size) < 0) break
+                        low = minOf(low, queue.size); sum += queue.size; all++
+                        if (++n < 100) continue
+                        // Whatever was never needed in the last second is only delay.
+                        repeat(low - 1) { if (queue.poll() != null) dropped++ }
+                        val g = out.underrunCount
+                        if (g - gaps > 2 && out.bufferSizeInFrames < VOICE_RATE / 10) out.bufferSizeInFrames += VOICE_RATE / 100
+                        gaps = g; n = 0; low = Int.MAX_VALUE
+                    }
+                    android.util.Log.i("TandemCall", "to the call: $all packets, waiting ${if (all > 0) sum * 10 / all else 0} ms, track ${out.bufferSizeInFrames * 1000 / VOICE_RATE} ms, dropped $dropped, gaps $gaps")
+                }
+                tell("talking"); urgent()
+                val b = ByteArray(VOICE_RATE / 100 * 2)
                 while (on) { val n = rec.read(b, 0, b.size); check(n >= 0) { "the call's sound stopped ($n)" }; if (n > 0) pipe.send('A', b.copyOf(n)) }
             } catch (e: Throwable) { if (on) tell("failed", e.message ?: e.toString()) } finally {
                 on = false; speaker?.join(1000)

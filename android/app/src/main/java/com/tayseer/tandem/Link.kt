@@ -22,6 +22,9 @@ const val T_AUDIO = 2
 const val T_FILE = 3
 const val T_CALL = 4
 
+/** Best effort: Android may refuse it. */
+fun urgent() { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } }
+
 fun json(type: String, vararg kv: Pair<String, Any?>) = JSONObject().put("t", type).apply { kv.forEach { put(it.first, it.second) } }
 private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
 private fun JSONObject.bytes(k: String) = Base64.decode(getString(k), Base64.NO_WRAP)
@@ -159,6 +162,7 @@ class Link(private val socket: Socket, private val store: Store) {
     }
 
     private fun writeLoop() {
+        urgent()
         try {
             while (open) {
                 val o = queue.poll(1, TimeUnit.SECONDS) ?: continue
@@ -177,6 +181,8 @@ class Link(private val socket: Socket, private val store: Store) {
     fun audio(b: ByteArray) = put(1, T_AUDIO, b)
     fun call(b: ByteArray) = put(0, T_CALL, b)
     fun video(b: ByteArray) { mediaBytes.addAndGet(b.size); put(1, T_VIDEO, b) }
+    /** Marks this connection as voice for the Wi-Fi router. */
+    fun hurry(on: Boolean) { runCatching { socket.trafficClass = if (on) 0xB8 else 0 } }
     val videoBacklog get() = mediaBytes.get()
 
     /** Blocks while the network is behind. False when the link has closed. */

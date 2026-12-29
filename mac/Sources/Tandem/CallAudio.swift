@@ -49,7 +49,7 @@ final class CallAudio: ObservableObject {
 
     private func fail(_ why: String) { log.error("call sound: \(why, privacy: .public)"); end(.failed(why)) }
     private func end(_ s: State) {
-        limit?.cancel(); let c = voice.stop(); if c.played + c.sent > 0 { log.info("call sound: \(Int(Date().timeIntervalSince(self.began))) s, played \(c.played), sent \(c.sent), late \(c.late), peak in \(c.peakIn) out \(c.peakOut)") }
+        limit?.cancel(); let c = voice.stop(); if c.played + c.sent > 0 { log.info("call sound: \(Int(Date().timeIntervalSince(self.began))) s, played \(c.played), sent \(c.sent), skipped \(c.late) ms, average delay \(c.delay) ms, gaps \(c.gaps), peak in \(c.peakIn) out \(c.peakOut)") }
         phone?.send("voice", ["on": false]); muted = false; state = s
     }
 
@@ -65,37 +65,56 @@ final class CallAudio: ObservableObject {
             if p.call != nil { trial = ""; return }          // a real call came in
             if case .failed(let why) = state { trial = why; state = .off; return }
             let c = voice.counts
-            if state == .talking, c.played > 100, c.sent > 100 { trial = "Works both ways"; return end(.off) }
+            if state == .talking, c.played > 200, c.sent > 200 { trial = "Works both ways"; return end(.off) }
             if left > 0 { return watchTrial(p, left - 1) }
-            trial = c.played <= 100 ? "No sound arrived from the phone" : "No sound came from this Mac's microphone"; end(.off)
+            trial = c.played <= 200 ? "No sound arrived from the phone" : "No sound came from this Mac's microphone"; end(.off)
         }
     }
 }
 
-/// Sound waiting to be played. Rides out Wi-Fi jitter, but never lets the call fall behind.
+/// Sound waiting to be played. Holds only as much as the Wi-Fi's unevenness needs, and gives back any extra delay within a second.
 private final class Waiting {
     private var lock = os_unfair_lock(), buf: [Float] = [], filling = true
-    private let head = 960, most = 3840                  // start with 60 ms, never hold more than 240 ms
-    private(set) var skipped = 0
+    private static let ms = 16                            // samples
+    private var target = 30 * ms, low = Int.max, taken = 0, calm = 0, sum = 0.0, looks = 0.0
+    private(set) var skipped = 0, gaps = 0
+    /// Average delay in ms.
+    var delay: Int { os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }; return looks > 0 ? Int(sum / looks) / Self.ms : 0 }
     func add(_ x: [Float]) {
         os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
         buf += x
-        if buf.count > most { skipped += buf.count - head; buf.removeFirst(buf.count - head) }
+        if buf.count > target + 120 * Self.ms { drop(buf.count - target) }
     }
     func take(_ n: Int, into p: UnsafeMutablePointer<Float>) {
         os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
-        if filling, buf.count >= head { filling = false }
+        if filling, buf.count >= target { filling = false; low = .max; taken = 0 }
         let k = filling ? 0 : min(n, buf.count)
         for i in 0..<k { p[i] = buf[i] }
         for i in k..<n { p[i] = 0 }
-        buf.removeFirst(k); if k < n { filling = true }
+        buf.removeFirst(k)
+        guard !filling else { return }
+        sum += Double(buf.count); looks += 1
+        if k < n { filling = true; gaps += 1; calm = 0; target = min(target + 10 * Self.ms, 100 * Self.ms); return }      // uneven Wi-Fi: hold a little more
+        low = min(low, buf.count); taken += n
+        guard taken >= 1000 * Self.ms else { return }
+        // Whatever was never needed in the last second is only delay.
+        let spare = low - target / 2
+        if spare > 5 * Self.ms { drop(spare) }
+        calm += 1; if calm >= 4 { calm = 0; target = max(target - 5 * Self.ms, 20 * Self.ms) }
+        low = .max; taken = 0
     }
-    func clear() { os_unfair_lock_lock(&lock); buf = []; filling = true; skipped = 0; os_unfair_lock_unlock(&lock) }
+    /// Cuts out `n` samples, blending over the cut so it doesn't click.
+    private func drop(_ n: Int) {
+        let f = min(80, buf.count - n); guard n > 0, f > 0 else { return }
+        for i in 0..<f { let t = Float(i) / Float(f); buf[n + i] = buf[i] * (1 - t) + buf[n + i] * t }
+        buf.removeFirst(n); skipped += n
+    }
+    func clear() { os_unfair_lock_lock(&lock); buf = []; filling = true; target = 30 * Self.ms; low = .max; taken = 0; calm = 0; sum = 0; looks = 0; skipped = 0; gaps = 0; os_unfair_lock_unlock(&lock) }
 }
 
 /// 16 kHz mono both ways through macOS's voice unit, whose echo canceller keeps the other side from hearing itself.
 final class VoiceEngine {
-    struct Counts { var played = 0, sent = 0, late = 0; var peakIn: Float = 0, peakOut: Float = 0 }
+    struct Counts { var played = 0, sent = 0, late = 0, delay = 0, gaps = 0; var peakIn: Float = 0, peakOut: Float = 0 }
     static let rate = 16_000.0
     private let q = DispatchQueue(label: "tandem.voice", qos: .userInteractive)
     private let waiting = Waiting()
@@ -104,7 +123,7 @@ final class VoiceEngine {
     private var tally = Counts(), quiet = false, running = false, rest: [Int16] = []
     private var micBuffer = [Float](repeating: 0, count: 8192)      // only touched by the sound thread
     var muted: Bool { get { q.sync { quiet } } set { q.async { self.quiet = newValue } } }
-    var counts: Counts { q.sync { var c = tally; c.late = waiting.skipped / 320; return c } }
+    var counts: Counts { q.sync { var c = tally; c.late = waiting.skipped / 16; c.delay = waiting.delay; c.gaps = waiting.gaps; return c } }
 
     init() {
         // Follow the Mac to newly connected headphones.
@@ -188,7 +207,7 @@ final class VoiceEngine {
     private func spoke(_ x: [Float]) {
         guard running else { return }
         for v in x { let c = quiet ? 0 : max(-1, min(1, v)); tally.peakOut = max(tally.peakOut, abs(c)); rest.append(Int16(c * 32767)) }
-        while rest.count >= 320 { rest[0..<320].withUnsafeBufferPointer { send(Data(buffer: $0)) }; rest.removeFirst(320); tally.sent += 1 }      // 20 ms each
+        while rest.count >= 160 { rest[0..<160].withUnsafeBufferPointer { send(Data(buffer: $0)) }; rest.removeFirst(160); tally.sent += 1 }      // 10 ms each
     }
 
     func play(_ d: Data) {

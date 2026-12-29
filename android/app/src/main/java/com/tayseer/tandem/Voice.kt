@@ -40,17 +40,26 @@ object Voice {
         helper?.let { old -> runCatching { old.send('Q') } }
         helper = p; Log.i("Tandem", "call helper connected"); Hub.broadcast(Hub.status())
         thread(name = "call-sound") {
+            urgent()
             runCatching { while (true) { val (t, d) = p.next(); if (helper !== p) break; if (t == 'A') owner?.call(d) else if (t == 'E') owner?.send(JSONObject(String(d))) } }
             p.close()
-            if (helper === p) { helper = null; owner?.send(json("voice", "state" to "failed", "why" to "The call helper stopped.")); owner = null; Hub.broadcast(Hub.status()) }
+            if (helper === p) { helper = null; owner?.send(json("voice", "state" to "failed", "why" to "The call helper stopped.")); hurry(owner, false); owner = null; Hub.broadcast(Hub.status()) }
         }
     }
 
+    // Wi-Fi power saving holds sound back by up to a tenth of a second, so it is off during a call.
+    private val awake by lazy {
+        val w = Hub.app.getSystemService(android.net.wifi.WifiManager::class.java)
+        @Suppress("DEPRECATION") listOf(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY)
+            .map { w.createWifiLock(it, "tandem:call").apply { setReferenceCounted(false) } }
+    }
+    private fun hurry(l: Link?, on: Boolean) { awake.forEach { runCatching { if (on) it.acquire() else it.release() } }; l?.hurry(on) }
+
     fun start(l: Link, m: JSONObject) {
         val h = helper ?: return l.send(json("voice", "state" to "failed", "why" to "The call helper isn't running."))
-        owner = l; runCatching { h.send('S', m.toString().toByteArray()) }
+        owner = l; hurry(l, true); runCatching { h.send('S', m.toString().toByteArray()) }
     }
     fun muteRoom(l: Link, on: Boolean) { if (owner === l) runCatching { helper?.send('M', byteArrayOf(if (on) 1 else 0)) } }
     fun fromMac(l: Link, d: ByteArray) { if (owner === l) runCatching { helper?.send('A', d) } }
-    fun stop(l: Link? = null) { if (owner == null || (l != null && owner !== l)) return; owner = null; runCatching { helper?.send('X') } }
+    fun stop(l: Link? = null) { if (owner == null || (l != null && owner !== l)) return; hurry(owner, false); owner = null; runCatching { helper?.send('X') } }
 }

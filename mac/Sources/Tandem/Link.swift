@@ -29,7 +29,7 @@ final class Link {
 
     init(_ endpoint: NWEndpoint, _ goal: Goal) {
         let tcp = NWProtocolTCP.Options(); tcp.noDelay = true; tcp.connectionTimeout = 6
-        let p = NWParameters(tls: nil, tcp: tcp); p.includePeerToPeer = false
+        let p = NWParameters(tls: nil, tcp: tcp); p.includePeerToPeer = false; p.serviceClass = .interactiveVideo
         conn = NWConnection(to: endpoint, using: p); self.goal = goal
     }
 
