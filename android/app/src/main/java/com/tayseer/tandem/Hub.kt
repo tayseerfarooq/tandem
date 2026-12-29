@@ -84,7 +84,7 @@ object Hub {
 
     fun onClose(l: Link) {
         links.remove(l); refresh()
-        files.drop(l)
+        files.drop(l); Voice.stop(l)
         LinkService.live?.run { mirror?.takeIf { it.link === l }?.let { m -> main.post { m.pause(); ControlService.live?.release() } }; updateNotification() }
     }
 
@@ -108,7 +108,7 @@ object Hub {
             "charging" to ((b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0),
             "canControl" to (ControlService.live != null), "canNotify" to (NotifyService.live != null),
             "canCall" to (has(Manifest.permission.ANSWER_PHONE_CALLS) && has(Manifest.permission.READ_PHONE_STATE)),
-            "canText" to texts.allowed, "canAudio" to has(Manifest.permission.RECORD_AUDIO), "mirroring" to (LinkService.live?.mirror != null)).put("locked", locked).put("sim", app.getSystemService(android.telephony.TelephonyManager::class.java).run { simCountryIso.orEmpty().ifEmpty { networkCountryIso.orEmpty() } }.uppercase()).put("ip", wifiIp()).put("port", ui.value.port)
+            "canText" to texts.allowed, "canAudio" to has(Manifest.permission.RECORD_AUDIO), "mirroring" to (LinkService.live?.mirror != null)).put("canVoice", Voice.ready).put("sdk", Build.VERSION.SDK_INT).put("locked", locked).put("sim", app.getSystemService(android.telephony.TelephonyManager::class.java).run { simCountryIso.orEmpty().ifEmpty { networkCountryIso.orEmpty() } }.uppercase()).put("ip", wifiIp()).put("port", ui.value.port)
     }
 
     fun onMessage(l: Link, m: JSONObject) {
@@ -138,10 +138,11 @@ object Hub {
             "notifReply" -> NotifyService.live?.reply(m.getString("key"), m.getString("text"))
             "notifDismiss" -> NotifyService.live?.dismiss(m.getString("key"))
             "clip" -> main.post { setClip(m.getString("text")) }
-            "btPair" -> main.post { runCatching {
-                (ControlService.live ?: LinkService.live ?: app).startActivity(Intent(app, BluetoothActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra("link", l.macId).putExtra("mac", m.getString("mac")))
-            } }
+            "voice" -> when {
+                !m.optBoolean("on") -> Voice.stop(l)
+                m.optBoolean("change") -> Voice.muteRoom(l, m.optBoolean("mute"))
+                else -> Voice.start(l, m)
+            }
             "ring" -> main.post { ring(m.optBoolean("on", true)) }
             "file" -> files.begin(l, m)
             "fileEnd" -> files.end(l, m)

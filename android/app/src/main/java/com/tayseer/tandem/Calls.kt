@@ -33,7 +33,7 @@ class Calls(private val ctx: Context) {
                     if (last == TelephonyManager.EXTRA_STATE_IDLE) incoming = false
                     publish("active")
                 }
-                else -> { current = null; Hub.broadcast(json("call", "state" to "idle")); number = "" }
+                else -> { current = null; Voice.stop(); Hub.broadcast(json("call", "state" to "idle")); number = "" }
             }
             last = state
         }

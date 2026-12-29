@@ -25,8 +25,7 @@ final class CallPanel: NSPanel {
 struct CallView: View {
     @ObservedObject var phone: Phone
     let app: AppModel
-    @ObservedObject var audio: HandsFree
-    @State private var muted = false
+    @ObservedObject var audio: CallAudio
 
     var body: some View {
         if let c = phone.call {
@@ -40,7 +39,7 @@ struct CallView: View {
                         else {
                             HStack(spacing: 5) {
                                 Text(c.since, style: .timer).monospacedDigit()
-                                Text(["talking": "on this Mac", "connecting": "moving to this Mac…", "failed": "on the phone, Bluetooth didn't connect"][audio.state] ?? "on the phone").lineLimit(1)
+                                Text(place).lineLimit(1)
                             }.foregroundStyle(.secondary)
                         }
                     }
@@ -49,18 +48,21 @@ struct CallView: View {
                 HStack(spacing: 8) {
                     if c.state == "ringing" {
                         action("Decline", "phone.down.fill", .red) { phone.send("hangup") }
-                        action(audio.isSet ? "Answer" : "Answer on phone", "phone.fill", .green) { app.answer(phone) }
+                        action(phone.canVoice && CallAudio.wanted ? "Answer" : "Answer on phone", "phone.fill", .green) { app.answer(phone) }
                     } else {
-                        if audio.state == "talking" {
-                            action(muted ? "Unmute" : "Mute", muted ? "mic.slash.fill" : "mic.fill", .gray) { muted.toggle(); audio.mute(muted) }
+                        if audio.state == .talking {
+                            action(audio.muted ? "Unmute" : "Mute", audio.muted ? "mic.slash.fill" : "mic.fill", .gray) { audio.mute(!audio.muted) }
                             action("To phone", "iphone", .gray) { audio.talkOnPhone() }
-                        } else if audio.isSet { action(audio.state == "connecting" ? "Connecting" : "Talk here", "laptopcomputer", .gray) { audio.talkHere() } }
+                        } else if phone.canVoice { action(audio.state == .connecting ? "Connecting" : "Talk here", "laptopcomputer", .gray) { audio.talkHere(phone) } }
                         action("End", "phone.down.fill", .red) { phone.send("hangup") }
                     }
                 }
             }
             .padding(16).frame(width: 340, height: 132).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
+    }
+    private var place: String {
+        switch audio.state { case .talking: "on this Mac"; case .connecting: "moving to this Mac…"; case .failed: "on the phone, couldn't move it"; case .off: "on the phone" }
     }
     private func action(_ t: String, _ icon: String, _ c: Color, _ f: @escaping () -> Void) -> some View {
         Button(action: f) { Label(t, systemImage: icon).font(.callout.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity).frame(height: 34) }

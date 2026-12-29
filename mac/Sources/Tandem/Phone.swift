@@ -43,6 +43,8 @@ final class Phone: ObservableObject, Identifiable {
     @Published var canNotify = false
     @Published var canCall = false
     @Published var canAudio = false
+    @Published var canVoice = false               // its call helper is running
+    @Published var sdk = 0
     @Published var mirror = "off"                 // off, asking, on, paused
     @Published var locked = false
     @Published var unlocking = false
@@ -78,6 +80,7 @@ final class Phone: ObservableObject, Identifiable {
         link = l; trying = nil; online = true; problem = nil
         l.onVideo = { [picture] in picture.feed($0) }
         l.onAudio = { [sound] in sound.feed($0) }
+        l.onCall = { [audio = app.audio] in audio.feed($0) }
         l.onFile = { [weak self] d in self?.files.async { self?.chunk(d) } }
         l.onJSON = { [weak self] m in
             // File messages must stay in order with the chunks around them.
@@ -93,7 +96,7 @@ final class Phone: ObservableObject, Identifiable {
     var country: Country { Country.find(Settings.d.string(forKey: "country") ?? "") ?? Country.find(sim) ?? Country.find(Locale.current.region?.identifier ?? "") ?? Country.find("IN")! }
 
     private func detach(_ why: String?) {
-        link = nil; online = false; mirror = "off"
+        link = nil; online = false; mirror = "off"; canVoice = false
         app.mirrorEnded(self)
         if call != nil { call = nil; app.callChanged(self) }
         files.async { self.abandon() }
@@ -161,7 +164,7 @@ final class Phone: ObservableObject, Identifiable {
         case "status":
             if !s("name").isEmpty, s("name") != name { name = s("name"); app.savePhones() }
             battery = m["battery"] as? Int ?? -1; charging = b("charging")
-            canControl = b("canControl"); canNotify = b("canNotify"); canCall = b("canCall"); canAudio = b("canAudio"); locked = b("locked"); sim = s("sim"); canText = b("canText")
+            canControl = b("canControl"); canNotify = b("canNotify"); canCall = b("canCall"); canAudio = b("canAudio"); locked = b("locked"); sim = s("sim"); canText = b("canText"); canVoice = b("canVoice"); sdk = m["sdk"] as? Int ?? 0
             // Sleeping phones can miss Bonjour queries, so remember where this one is.
             if !s("ip").isEmpty { Settings.d.set("\(s("ip"))|\(m["port"] as? Int ?? 47800)", forKey: "addr.\(id)") }
         case "lock": locked = b("locked"); if !locked { unlockProblem = nil; unlocking = false }
@@ -180,9 +183,7 @@ final class Phone: ObservableObject, Identifiable {
                 default: break
                 }
             } else { problem = nil }
-        case "btBonded":
-            if !s("name").isEmpty { Settings.d.set(s("name"), forKey: "btName.\(id)") }
-            app.bluetooth.bonded(self, ok: b("ok"), why: s("why"))
+        case "voice": app.audio.heard(from: self, s("state"), s("why"))
         case "call":
             let st = s("state")
             call = st == "idle" ? nil : Call(state: st, number: s("number"), name: s("name"), incoming: b("incoming"),

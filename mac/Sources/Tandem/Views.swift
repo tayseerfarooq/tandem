@@ -372,9 +372,9 @@ struct SettingsView: View {
     @AppStorage("banners") private var banners = true
     @AppStorage("clipboard") private var clip = true
     @AppStorage("ringMac") private var ring = true
-    @State private var bt = ""
+    @AppStorage("callsHere") private var here = true
+    @AppStorage("muteRoom") private var muteRoom = true
     @State private var atLogin = LoginItem.on
-    @State private var devices: [(name: String, address: String)] = []
     var body: some View {
         Form {
             Section { Toggle("Open at login", isOn: Binding(get: { atLogin }, set: { LoginItem.set($0); atLogin = LoginItem.on })) } footer: { Text("Tandem stays in the menu bar when its window is closed.").foregroundStyle(.secondary) }
@@ -384,51 +384,37 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Ring on this Mac", isOn: $ring)
-                if let p = app.selected {
-                    if !devices.isEmpty {
-                        Picker("Hear and speak through", selection: Binding(get: { bt }, set: { bt = $0; app.setCallAudio(p, $0) })) {
-                            Text("The phone").tag(""); ForEach(devices, id: \.address) { Text("This Mac, over Bluetooth (\($0.name))").tag($0.address) }
-                        }
-                        if !bt.isEmpty { CallAudioState(audio: app.audio) }
-                    } else { BluetoothRow(setup: app.bluetooth, phone: p) { app.setCallAudio(p, $0); load() } }
+                Toggle("Talk through this Mac", isOn: $here)
+                if here, let p = app.selected {
+                    CallHelperRow(setup: app.helper, audio: app.audio, phone: p)
+                    Toggle("Silence the phone's own microphone", isOn: $muteRoom).onChange(of: muteRoom) { app.audio.roomChanged() }
                 }
-            } header: { Text("Calls") } footer: { Text("Set up Bluetooth once. After that, calls you answer or place on the Mac use its speaker and microphone. Calls you pick up on the phone stay there.").foregroundStyle(.secondary) }
+            } header: { Text("Calls") } footer: { Text("Calls you answer or place on the Mac use its speaker and microphone. For calls you pick up on the phone, click Talk here.").foregroundStyle(.secondary) }
             Section("Sharing") {
                 Toggle("Show phone notifications", isOn: $banners)
                 Toggle("Copy on Mac, paste on phone", isOn: $clip)
             }
-        }.formStyle(.grouped).frame(width: 480, height: 440).onAppear(perform: load).onChange(of: app.selectedID) { load() }
+        }.formStyle(.grouped).frame(width: 480, height: 500)
     }
-    private func load() { guard let p = app.selected else { return }; devices = HandsFree.entries(for: app.btName(p)); bt = app.callAudio(p) }
 }
 
-struct BluetoothRow: View {
-    @ObservedObject var setup: BluetoothSetup
+/// The part of Tandem on the phone that may touch call sound.
+struct CallHelperRow: View {
+    @ObservedObject var setup: HelperSetup
+    @ObservedObject var audio: CallAudio
     @ObservedObject var phone: Phone
-    let done: (String) -> Void
     var body: some View {
-        switch setup.step {
-        case .asking:
-            HStack(alignment: .top) { ProgressView().controlSize(.small); Text("Tap Pair on the phone, and accept the request on this Mac. Both show the same number."); Spacer(); Button("Cancel") { setup.cancel() } }
-        default:
-            VStack(alignment: .leading, spacing: 6) {
-                HStack { Text("Talk through this Mac"); Spacer(); Button("Set Up Bluetooth…") { setup.start(phone, finished: done) }.disabled(!phone.online) }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Call helper on the phone"); Spacer()
+                if phone.canVoice { Text(audio.trial.isEmpty ? "Running" : audio.trial).foregroundStyle(.secondary); Button("Test") { audio.tryOut(phone) }.disabled(audio.state == .connecting || audio.state == .talking || phone.call != nil) }
+                else if setup.step == .working { ProgressView().controlSize(.small) }
+                else { Button("Start…") { setup.start(phone) }.disabled(!phone.online || phone.sdk < 33) }
+            }
+            if !phone.canVoice {
                 if case .failed(let why) = setup.step { Text(why).foregroundStyle(.orange) }
+                else { Text(phone.online && phone.sdk < 33 ? "This needs Android 13 or later." : "Connect the phone by cable once. It runs until the phone restarts.").font(.callout).foregroundStyle(.secondary) }
             }
         }
     }
-}
-
-struct CallAudioState: View {
-    @ObservedObject var audio: HandsFree
-    private var text: String {
-        switch audio.state {
-        case "ready": "Connected"
-        case "talking": "Call is on this Mac"
-        case "connecting": "Connecting…"
-        case "failed": "Couldn't connect. Is the phone nearby with Bluetooth on?"
-        default: audio.tested == true ? "Works. Connects for calls only" : "Connects for calls only"
-        }
-    }
-    var body: some View { LabeledContent("Bluetooth") { HStack { Text(text); Button("Test") { audio.test() }.disabled(["connecting", "ready", "talking"].contains(audio.state)) } } }
 }

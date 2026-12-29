@@ -70,7 +70,7 @@ class LinkService : Service() {
         if (watchingTexts) contentResolver.unregisterContentObserver(texts)
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
         registration?.let { runCatching { nsd.unregisterService(it) } }
-        runCatching { server?.close() }
+        runCatching { server?.close() }; Voice.shut()
         Hub.links.forEach { it.close() }
         super.onDestroy()
     }
@@ -78,6 +78,7 @@ class LinkService : Service() {
     // ---- server + Bonjour
 
     private fun serve() {
+        Voice.open()
         val s = runCatching { ServerSocket(PORT) }.getOrElse { ServerSocket(0) }
         server = s
         Hub.ui.update { it.copy(port = s.localPort) }

@@ -23,6 +23,8 @@ final class Link {
     var onVideo: (Data) -> Void = { _ in }
     var onAudio: (Data) -> Void = { _ in }
     var onFile: (Data) -> Void = { _ in }
+    var onCall: (Data) -> Void = { _ in }
+    private var callBacklog = 0
     var onEnd: (String?) -> Void = { _ in }
 
     init(_ endpoint: NWEndpoint, _ goal: Goal) {
@@ -97,6 +99,8 @@ final class Link {
         guard let c = try? sealer.seal(Data([type]) + d) else { return end("Encryption failed.") }
         raw(c, done: done)
     }
+    /// Call sound. Dropped, never queued, when the Wi-Fi can't keep up.
+    func sendCall(_ d: Data) { q.async { guard self.sealer != nil, !self.ended, self.callBacklog < 15 else { return }; self.callBacklog += 1; self.seal(4, d) { _ in self.q.async { self.callBacklog -= 1 } } } }
     func sendChunk(_ d: Data, done: @escaping (Bool) -> Void) {
         q.async { self.ended ? done(false) : self.seal(3, d) { done($0 == nil) } }
     }
@@ -176,6 +180,7 @@ final class Link {
             case 1: onVideo(body)
             case 2: onAudio(body)
             case 3: onFile(body)
+            case 4: onCall(body)
             default: break
             }
             loop()

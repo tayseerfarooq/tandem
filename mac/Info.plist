@@ -12,7 +12,6 @@
 <key>NSHighResolutionCapable</key><true/>
 <key>NSBonjourServices</key><array><string>_tandem._tcp</string></array>
 <key>NSLocalNetworkUsageDescription</key><string>Tandem finds your Android phone on this Wi-Fi and connects to it.</string>
-<key>NSBluetoothAlwaysUsageDescription</key><string>Tandem uses Bluetooth to carry phone call audio to this Mac.</string>
 <key>NSMicrophoneUsageDescription</key><string>Tandem uses the microphone so you can talk on phone calls from this Mac.</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Phone number</string><key>CFBundleURLSchemes</key><array><string>tel</string></array></dict></array>
 <key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>File to send to phone</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.data</string></array></dict></array>

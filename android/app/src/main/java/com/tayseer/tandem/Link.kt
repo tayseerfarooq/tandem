@@ -20,6 +20,7 @@ const val T_JSON = 0
 const val T_VIDEO = 1
 const val T_AUDIO = 2
 const val T_FILE = 3
+const val T_CALL = 4
 
 fun json(type: String, vararg kv: Pair<String, Any?>) = JSONObject().put("t", type).apply { kv.forEach { put(it.first, it.second) } }
 private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
@@ -81,6 +82,7 @@ class Link(private val socket: Socket, private val store: Store) {
                     if (m.getString("t") == "ping") send(json("pong"))
                     else runCatching { Hub.onMessage(this, m) }.onFailure { Log.w("Tandem", "message ${m.optString("t")}", it) }
                 } else if (f[0].toInt() == T_FILE) Hub.files.chunk(this, body)
+                else if (f[0].toInt() == T_CALL) Voice.fromMac(this, body)
             }
         } catch (e: Exception) {
             Log.i("Tandem", "link ended: $e")
@@ -173,6 +175,7 @@ class Link(private val socket: Socket, private val store: Store) {
     /** For "file finished", which must not overtake the file's own chunks. */
     fun sendAfterFiles(o: JSONObject) = put(2, T_JSON, o.toString().toByteArray())
     fun audio(b: ByteArray) = put(1, T_AUDIO, b)
+    fun call(b: ByteArray) = put(0, T_CALL, b)
     fun video(b: ByteArray) { mediaBytes.addAndGet(b.size); put(1, T_VIDEO, b) }
     val videoBacklog get() = mediaBytes.get()
 

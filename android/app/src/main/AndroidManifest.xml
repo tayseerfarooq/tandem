@@ -22,11 +22,6 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <!-- Only used to pass the phone's playing sound to the Mac while mirroring -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Only used while setting up call audio: pairs with the Mac and reads the phone's Bluetooth name -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -49,10 +44,6 @@
         </activity>
 
         <activity android:name=".ConsentActivity" android:exported="false" android:theme="@style/Clear"
-            android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
-
-        <activity android:name=".BluetoothActivity" android:exported="false" android:theme="@style/Clear"
             android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
 

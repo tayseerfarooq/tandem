@@ -16,7 +16,7 @@ Tandem is two small native apps, one for the Mac and one for the phone. They fin
 - **Unlocking.** If the phone is locked, type its PIN on the Mac. The PIN is used once and never saved.
 - **Calls.** Answer, decline and dial from the Mac, with country codes, recent calls and synced contacts.
 - **Messages.** Read your texts as they arrive and reply from your own number. One-time codes get their own notification, and one click copies them.
-- **Call audio.** Talk through the Mac's microphone and speakers over Bluetooth. *Experimental, see below.*
+- **Call sound.** Talk through the Mac's microphone and speakers, with echo cancelling. No Bluetooth. *New, see below.*
 - **Notifications.** They appear in Notification Center, and you can reply to messages there.
 - **Menu bar.** Battery, the latest code, recent texts and calls, and Answer or Hang Up. It can open at login and stays on when the window is closed.
 - **Clipboard and files.** Copy on the Mac and paste on the phone. Drop files on the window to send them. On the phone, use Share, then **Send to Mac**.
@@ -70,11 +70,13 @@ adb shell appops set com.tayseer.tandem PROJECT_MEDIA allow
 
 After that, your paired Mac can show the phone's screen without anyone tapping the phone.
 
-**Call audio.** In Tandem on the Mac, open Settings, Calls, and click **Set Up Bluetooth**. Then tap Pair on the phone and accept the request macOS shows. Both have the same number, and you have about 30 seconds. Tandem only ever uses that phone, never your other Bluetooth devices. Bluetooth connects only for calls you answer or place on the Mac. Click **Test** next to Bluetooth to check the connection without making a call.
+**Talk through the Mac.** With the phone on the cable, open Settings in Tandem on the Mac, then Calls, and click **Start** next to *Call helper on the phone*. **Test** checks both directions without making a call. This needs Android 13 or later, and `adb` on the Mac.
+
+Android lets only the system and adb's shell user touch call sound, so a small helper from the Tandem app runs as that user. It keeps running after you unplug the cable. When the phone restarts it stops, and Tandem starts it again the next time the phone is on the cable. macOS 26 refuses call sound over Bluetooth for apps like this, so Tandem doesn't use Bluetooth at all.
 
 ## Limits
 
-- Call audio relies on macOS's old hands-free API. Pairing and connecting work on macOS 26.2 with a Xiaomi 11 Lite NE, but **sound has not been confirmed on a real call yet**. Reports are welcome.
+- Call sound works only where the phone maker allows it. The built-in test passes both ways on a Xiaomi 11 Lite NE, but **it has not been confirmed on a real call yet**. It covers normal phone calls, not WhatsApp or other app calls. Reports are welcome.
 - Messages covers SMS. Picture messages (MMS) and RCS chats aren't shown, and reading a text on the Mac doesn't mark it read on the phone. WhatsApp and similar apps appear under Notifications.
 - Texts are sent from your SIM, so your carrier's normal prices apply.
 - Screens that apps protect, such as banking apps, show as black. That is Android's rule.
@@ -82,7 +84,7 @@ After that, your paired Mac can show the phone's screen without anyone tapping t
 - From Android 15, locking the phone ends the sharing session.
 - Android doesn't let apps read the clipboard in the background. To copy from phone to Mac, use the **Clipboard to Mac** quick settings tile.
 - Remote unlock works with a PIN or password, not a pattern.
-- Tested on a Xiaomi 11 Lite NE (Android 13) for pairing, mirroring, call history and the Bluetooth connection, and on an Android 15 emulator for everything except call audio.
+- Tested on a Xiaomi 11 Lite NE (Android 13) for pairing, mirroring, call history and the call sound test, and on an Android 15 emulator for everything except call sound.
 
 ## How it stays private
 
@@ -91,6 +93,7 @@ After that, your paired Mac can show the phone's screen without anyone tapping t
 - Pair keys live in the Mac's Keychain and behind the Android Keystore.
 - Texts, contacts and call history are kept in memory on the Mac and never written to its disk. Notifications you allow are kept by macOS as usual.
 - The Mac can touch the phone only while it is showing the phone's screen.
+- The call helper does nothing but call sound, and only for the Tandem app. Both prove themselves with a key that other apps on the phone can't read. Call sound is encrypted on its way to the Mac and never recorded.
 - Clipboard entries that password managers mark as secret are not sent.
 
 This is a personal project and the protocol has not had an outside security review.
