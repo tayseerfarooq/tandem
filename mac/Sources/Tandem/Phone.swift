@@ -24,6 +24,12 @@ struct Person: Identifiable { let id = UUID(); let name, number: String; var kin
         let d = q.filter(\.isNumber)
         return name.localizedStandardContains(q) || (d.count >= 3 && number.filter(\.isNumber).contains(d))
     } }
+struct TextThread: Identifiable, Equatable { let id: Int64; let number, name, text: String; let date: Date; let out: Bool; let unread: Int
+    var title: String { !name.isEmpty ? name : number.isEmpty ? "Unknown sender" : number } }
+struct TextMessage: Identifiable, Equatable { let id: String; let text: String; let date: Date; let out: Bool; var state = ""     // "", sending, failed
+    var why = "" }
+/// The conversation on screen. A new one has id 0 until the phone files the first message.
+struct Chat: Equatable { var id: Int64; let number, title: String }
 struct Transfer: Identifiable { let id: Int; let name: String; let toPhone: Bool; let size: Int64; var done: Int64 = 0; var state = 0; var url: URL? } // 0 going, 1 ok, 2 failed
 
 /// A paired phone and everything the Mac knows about it. Main thread only.
@@ -47,6 +53,14 @@ final class Phone: ObservableObject, Identifiable {
     @Published var log: [LogItem] = []
     @Published var people: [Person] = []
     @Published var sim = ""
+    @Published var canText = false
+    @Published var texts: [TextThread] = []
+    @Published var chat: Chat?
+    @Published var messages: [TextMessage] = []
+    @Published var outgoing: [TextMessage] = []
+    @Published var code: Code?
+    private var newestText: Date?
+    @Published private var readUpTo: [Int64: Date] = [:]
     @Published var transfers: [Transfer] = []
     @Published var problem: String?
     var link: Link?
@@ -71,7 +85,8 @@ final class Phone: ObservableObject, Identifiable {
             else { DispatchQueue.main.async { self?.handle(m) } }
         }
         l.onEnd = { [weak self, weak l] why in DispatchQueue.main.async { if let self, self.link === l { self.detach(why) } } }
-        send("callLog"); send("allContacts")
+        send("status"); send("callLog"); send("allContacts"); send("texts")     // after a first pairing, the phone's own status came too early
+        if let c = chat, c.id != 0 { send("thread", ["id": c.id]) }
     }
 
     /// The chosen country, else the SIM's, else the Mac's.
@@ -83,6 +98,57 @@ final class Phone: ObservableObject, Identifiable {
         if call != nil { call = nil; app.callChanged(self) }
         files.async { self.abandon() }
         for i in transfers.indices where transfers[i].state == 0 { transfers[i].state = 2 }
+        for i in outgoing.indices where outgoing[i].state == "sending" { outgoing[i].state = "failed"; outgoing[i].why = "The phone disconnected, so this may not have been sent." }
+    }
+
+    // MARK: texts
+
+    /// Same person, however the number is written.
+    static func sameNumber(_ a: String, _ b: String) -> Bool {
+        let x = a.filter(\.isNumber), y = b.filter(\.isNumber)
+        if a.contains(where: \.isLetter) || b.contains(where: \.isLetter) || min(x.count, y.count) < 7 { return a == b }
+        return x.suffix(10) == y.suffix(10)
+    }
+    func unread(_ t: TextThread) -> Int { chat?.id == t.id || readUpTo[t.id].map { $0 >= t.date } == true ? 0 : t.unread }
+    var unreadTexts: Int { texts.reduce(0) { $0 + unread($1) } }
+
+    func openChat(_ t: TextThread) { show(Chat(id: t.id, number: t.number, title: t.title)) }
+    func openChat(number: String, name: String) {
+        if let t = texts.first(where: { Self.sameNumber($0.number, number) }) { openChat(t) } else {
+            let known = name.isEmpty ? people.first { Self.sameNumber($0.number, number) }?.name ?? number : name
+            show(Chat(id: 0, number: number, title: known))
+        }
+    }
+    private func show(_ c: Chat) { closeChat(); chat = c; if c.id != 0 { send("thread", ["id": c.id]) } }
+    func closeChat() {
+        if let c = chat, let t = texts.first(where: { $0.id == c.id }) { readUpTo[c.id] = t.date }
+        chat = nil; messages = []; outgoing = []
+    }
+    func sendText(_ text: String) {
+        guard let c = chat, online else { return }
+        let m = TextMessage(id: UUID().uuidString, text: text, date: Date(), out: true, state: "sending")
+        outgoing.append(m); send("sendText", ["number": c.number, "text": text, "key": m.id, "id": c.id])
+    }
+    private var sentKeys: Set<String> = []
+    private func textSent(_ key: String, _ ok: Bool, _ why: String) {
+        guard let i = outgoing.firstIndex(where: { $0.id == key }) else { return }
+        if ok { outgoing[i].state = ""; sentKeys.insert(key); send("texts") } else { outgoing[i].state = "failed"; outgoing[i].why = why }
+    }
+    private func gotTexts(_ list: [TextThread]) {
+        texts = list
+        let newest = list.map(\.date).max() ?? .distantPast
+        if let old = newestText, let t = list.first(where: { !$0.out && $0.date > old && Date().timeIntervalSince($0.date) < 300 && Code.find(in: $0.text) != nil }), let c = Code.find(in: t.text) {
+            code = Code(code: c, from: t.title, at: Date()); Alerts.shared.show(code!, from: self)
+        }
+        newestText = max(newest, newestText ?? .distantPast)
+        guard var c = chat else { return }
+        if c.id == 0, let t = list.first(where: { Self.sameNumber($0.number, c.number) }) { c.id = t.id; chat = c }
+        if c.id != 0 { send("thread", ["id": c.id]) }
+    }
+    private func gotThread(_ id: Int64, _ list: [TextMessage]) {
+        guard chat?.id == id else { return }
+        messages = list
+        outgoing.removeAll { sentKeys.contains($0.id) }; sentKeys = []       // now in the phone's own list
     }
 
     func unlock(_ pin: String) { unlocking = true; unlockProblem = nil; send("unlock", ["pin": pin]) }
@@ -95,7 +161,7 @@ final class Phone: ObservableObject, Identifiable {
         case "status":
             if !s("name").isEmpty, s("name") != name { name = s("name"); app.savePhones() }
             battery = m["battery"] as? Int ?? -1; charging = b("charging")
-            canControl = b("canControl"); canNotify = b("canNotify"); canCall = b("canCall"); canAudio = b("canAudio"); locked = b("locked"); sim = s("sim")
+            canControl = b("canControl"); canNotify = b("canNotify"); canCall = b("canCall"); canAudio = b("canAudio"); locked = b("locked"); sim = s("sim"); canText = b("canText")
             // Sleeping phones can miss Bonjour queries, so remember where this one is.
             if !s("ip").isEmpty { Settings.d.set("\(s("ip"))|\(m["port"] as? Int ?? 47800)", forKey: "addr.\(id)") }
         case "lock": locked = b("locked"); if !locked { unlockProblem = nil; unlocking = false }
@@ -114,6 +180,10 @@ final class Phone: ObservableObject, Identifiable {
                 default: break
                 }
             } else { problem = nil }
+        case "btBonded": app.bluetooth.bonded(self, b("ok"))
+        case "btReady":
+            if b("ok"), !s("name").isEmpty { Settings.d.set(s("name"), forKey: "btName.\(id)") }
+            app.bluetooth.ready(self, ok: b("ok"), name: s("name"))
         case "call":
             let st = s("state")
             call = st == "idle" ? nil : Call(state: st, number: s("number"), name: s("name"), incoming: b("incoming"),
@@ -122,6 +192,11 @@ final class Phone: ObservableObject, Identifiable {
             if st == "idle" { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.send("callLog") } }
         case "callLog": log = (m["items"] as? [Msg] ?? []).map { LogItem(name: $0["name"] as? String ?? "", number: $0["number"] as? String ?? "", type: $0["type"] as? Int ?? 0,
             date: Date(timeIntervalSince1970: ($0["date"] as? Double ?? 0) / 1000), secs: $0["secs"] as? Int ?? 0) }
+        case "texts": gotTexts((m["items"] as? [Msg] ?? []).map { TextThread(id: ($0["id"] as? NSNumber)?.int64Value ?? 0, number: $0["number"] as? String ?? "", name: $0["name"] as? String ?? "", text: $0["text"] as? String ?? "",
+            date: Date(timeIntervalSince1970: ($0["date"] as? Double ?? 0) / 1000), out: $0["out"] as? Bool ?? false, unread: $0["unread"] as? Int ?? 0) })
+        case "thread": gotThread((m["id"] as? NSNumber)?.int64Value ?? 0, (m["items"] as? [Msg] ?? []).map { let k = $0["type"] as? Int ?? 1
+            return TextMessage(id: "\(($0["id"] as? NSNumber)?.int64Value ?? 0)", text: $0["text"] as? String ?? "", date: Date(timeIntervalSince1970: ($0["date"] as? Double ?? 0) / 1000), out: k != 1, state: k == 5 ? "failed" : k == 4 || k == 6 ? "sending" : "") })
+        case "textSent": textSent(s("key"), b("ok"), s("why"))
         case "allContacts": people = (m["items"] as? [Msg] ?? []).map { Person(name: $0["name"] as? String ?? "", number: $0["number"] as? String ?? "", kind: $0["kind"] as? String ?? "") }
         case "notif":
             let n = Note(id: s("key"), app: s("app"), title: s("title"), text: s("text"), time: Date(timeIntervalSince1970: (m["time"] as? Double ?? 0) / 1000),

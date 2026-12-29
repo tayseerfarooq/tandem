@@ -1,3 +1,4 @@
+import CoreBluetooth
 import Foundation
 import IOBluetooth
 
@@ -11,9 +12,12 @@ final class HandsFree: NSObject, ObservableObject, IOBluetoothHandsFreeDeviceDel
     private var wantAudio = false
     private var limit: DispatchWorkItem?
 
-    static func phones() -> [(name: String, address: String)] {
-        (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
-            .filter { $0.isHandsFreeAudioGateway || $0.deviceClassMajor == kBluetoothDeviceClassMajorPhone }
+    /// Bluetooth entries for this one phone. Other phones, headsets, mice and so on are never offered or used.
+    static func entries(for phone: String) -> [(name: String, address: String)] {
+        let all = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
+        log.info("bluetooth: permission \(CBManager.authorization.rawValue), \(all.count) paired, classes \(all.map { "\($0.deviceClassMajor)/\($0.isHandsFreeAudioGateway)" }.joined(separator: " "), privacy: .public)")
+        return all
+            .filter { $0.deviceClassMajor == kBluetoothDeviceClassMajorPhone && BluetoothSetup.same($0.name ?? "", phone) }
             .map { ($0.name ?? $0.addressString, $0.addressString) }
     }
 
@@ -28,7 +32,7 @@ final class HandsFree: NSObject, ObservableObject, IOBluetoothHandsFreeDeviceDel
         wantAudio = true
         if let hf, hf.isConnected { return hf.transferAudioToComputer() }
         guard hf == nil else { return }                 // already connecting
-        guard let d = IOBluetoothDevice(addressString: address), let h = IOBluetoothHandsFreeDevice(device: d, delegate: self) else { state = "failed"; return }
+        guard let d = IOBluetoothDevice(addressString: address), d.isPaired(), d.deviceClassMajor == kBluetoothDeviceClassMajorPhone, let h = IOBluetoothHandsFreeDevice(device: d, delegate: self) else { state = "failed"; return }
         hf = h; state = "connecting"; h.connect()
         let w = DispatchWorkItem { [weak self] in if let self, self.state == "connecting" { log.error("call audio: timed out"); self.release(); self.state = "failed" } }
         limit = w; DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: w)

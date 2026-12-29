@@ -15,6 +15,7 @@ final class AppModel: ObservableObject {
     @Published var dialText = ""
     @Published var tab = 0
     let audio = HandsFree()
+    let bluetooth = BluetoothSetup()
     var lastPaste = NSPasteboard.general.changeCount
     var openMain: () -> Void = {}
     private var browser: NWBrowser?
@@ -43,11 +44,12 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.phones.forEach { $0.link?.close() }; self?.browse()
         }
-        useCallAudio()
+        useCallAudio(selected)
     }
 
     func savePhones() { Settings.d.set(Dictionary(uniqueKeysWithValues: phones.map { ($0.id, $0.name) }), forKey: "phones") }
     func select(_ p: Phone) { selectedID = p.id }
+    func message(_ p: Phone, _ number: String, _ name: String) { p.openChat(number: number, name: name); tab = 4 }
     func showMain() { openMain(); NSApp.activate(ignoringOtherApps: true) }
 
     // MARK: Bonjour
@@ -112,7 +114,7 @@ final class AppModel: ObservableObject {
     func cancelPairing() { let l = pairing?.link; pairing = nil; l?.close() }
 
     func forget(_ p: Phone) {
-        p.send("unpair"); p.link?.close(); Keychain.delete(p.id); Settings.d.removeObject(forKey: "addr.\(p.id)")
+        p.send("unpair"); p.link?.close(); Keychain.delete(p.id); Settings.d.removeObject(forKey: "addr.\(p.id)"); Settings.d.removeObject(forKey: "callAudio.\(p.id)"); Settings.d.removeObject(forKey: "btName.\(p.id)")
         phones.removeAll { $0.id == p.id }; savePhones()
     }
 
@@ -139,23 +141,29 @@ final class AppModel: ObservableObject {
     // MARK: calls
 
     func callChanged(_ p: Phone) {
+        if p.call != nil, phones.allSatisfy({ $0 === p || $0.call == nil }) { useCallAudio(p) }
         if p.call != nil {
             if p.call?.state == "active" { audio.callActive() }
             if callPanel?.phone !== p { callPanel?.close(); callPanel = CallPanel(p, self) }
             callPanel?.present(ringing: p.call?.state == "ringing")
         } else { callPanel?.finish(); callPanel = nil; if phones.allSatisfy({ $0.call == nil }) { audio.callEnded() } }
     }
-    func answer(_ p: Phone) { p.send("answer"); useCallAudio(); if audio.isSet { audio.talkHere() } }
-    func dial(_ p: Phone, _ number: String) { p.problem = nil; p.send("dial", ["number": number]); useCallAudio(); if audio.isSet { audio.talkHere()
+    func answer(_ p: Phone) { p.send("answer"); useCallAudio(p); if audio.isSet { audio.talkHere() } }
+    func dial(_ p: Phone, _ number: String) { p.problem = nil; p.send("dial", ["number": number]); useCallAudio(p); if audio.isSet { audio.talkHere()
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { if self.phones.allSatisfy({ $0.call == nil }) { self.audio.callEnded() } } } }
     /// Talk through the Mac by default once a phone is paired over Bluetooth; "" means the user chose the phone.
-    private func useCallAudio() {
-        let saved = Settings.d.string(forKey: "callAudio")
-        guard saved != "", let a = saved ?? HandsFree.phones().first(where: { b in phones.contains { $0.name.localizedCaseInsensitiveContains(b.name) || b.name.localizedCaseInsensitiveContains($0.name) } })?.address else { return }
-        if saved == nil { Settings.d.set(a, forKey: "callAudio") }
+    /// Each phone has its own Bluetooth address, so a call never goes to another device.
+    private func useCallAudio(_ p: Phone?) {
+        guard let p else { return audio.use(nil) }
+        let key = "callAudio.\(p.id)", saved = Settings.d.string(forKey: key)
+        var a = saved
+        if a == nil { let e = HandsFree.entries(for: btName(p)); if e.count == 1 { a = e[0].address; Settings.d.set(a, forKey: key) } }
+        guard let a, !a.isEmpty else { return audio.use(nil) }
         audio.use(a); AVCaptureDevice.requestAccess(for: .audio) { _ in }
     }
-    func setCallAudio(_ address: String?) { Settings.d.set(address ?? "", forKey: "callAudio"); audio.use(address); if address != nil { AVCaptureDevice.requestAccess(for: .audio) { _ in } } }
+    func btName(_ p: Phone) -> String { Settings.d.string(forKey: "btName.\(p.id)") ?? p.name }
+    func callAudio(_ p: Phone) -> String { Settings.d.string(forKey: "callAudio.\(p.id)") ?? "" }
+    func setCallAudio(_ p: Phone, _ address: String) { Settings.d.set(address, forKey: "callAudio.\(p.id)"); useCallAudio(p) }
 
     // MARK: clipboard
 

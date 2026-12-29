@@ -1,4 +1,5 @@
 import Network
+import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -13,7 +14,7 @@ extension Color { static let brand = Color(nsColor: NSColor(name: nil) { $0.best
             .commands { CommandMenu("Phone") {
                 Button("Mirror Screen") { app.selected.map(app.mirror) }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(app.selected?.online != true)
             } }
-        MenuBarExtra { MenuView().environmentObject(app) } label: { Image(systemName: "laptopcomputer.and.iphone") }
+        MenuBarExtra { MenuView().environmentObject(app) } label: { MenuIcon(app: app) }
         SwiftUI.Settings { SettingsView().environmentObject(app).tint(.brand) }
     }
 }
@@ -26,17 +27,64 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
 struct MenuView: View {
     @EnvironmentObject var app: AppModel
+    var body: some View { if let p = app.selected { PhoneMenu(phone: p) } else { AppMenu() } }
+}
+
+private struct PhoneMenu: View {
+    @EnvironmentObject var app: AppModel
+    @ObservedObject var phone: Phone
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        if let p = app.selected {
-            Text(p.online ? "\(p.name)\(p.battery >= 0 ? ", \(p.battery)%" : "")" : "\(p.name) is not connected")
-            Button("Mirror Screen") { app.mirror(p) }.disabled(!p.online)
-            Button("Send File…") { pickFiles(p) }.disabled(!p.online)
-            Button("Find My Phone") { p.send("ring") }.disabled(!p.online)
-            Divider()
+        Text(phone.online ? "\(phone.name)\(phone.battery >= 0 ? ", \(phone.battery)%\(phone.charging ? ", charging" : "")" : "")" : "\(phone.name) is not connected")
+        if let k = phone.code, k.fresh { Button("Copy Code \(k.code) from \(k.from)") { Alerts.copy(code: k.code) } }
+        if let c = phone.call {
+            Divider(); Text(c.state == "ringing" ? "\(c.title) is calling" : "On a call with \(c.title)")
+            if c.state == "ringing" { Button("Answer") { app.answer(phone) } }
+            Button(c.state == "ringing" ? "Decline" : "Hang Up") { phone.send("hangup") }
         }
+        Divider()
+        Button("Mirror Screen") { app.mirror(phone) }.disabled(!phone.online)
+        Button("Send File…") { pickFiles(phone) }.disabled(!phone.online)
+        Button("Find My Phone") { phone.send("ring") }.disabled(!phone.online)
+        Divider()
+        Menu(phone.unreadTexts > 0 ? "Messages (\(phone.unreadTexts) unread)" : "Messages") {
+            ForEach(phone.texts.prefix(6)) { t in Button("\(phone.unread(t) > 0 ? "● " : "")\(t.title): \(String(t.text.replacingOccurrences(of: "\n", with: " ").prefix(40)))") { phone.openChat(t); go(4) } }
+            Divider(); Button("All Messages") { phone.closeChat(); go(4) }
+        }.disabled(!phone.canText)
+        Menu("Recent Calls") { ForEach(phone.log.prefix(6)) { c in Button("Call \(c.title)") { app.dial(phone, c.number) }.disabled(c.number.isEmpty) } }.disabled(!phone.online || !phone.canCall || phone.log.isEmpty)
+        Divider()
+        AppMenu()
+    }
+    private func go(_ tab: Int) { app.tab = tab; openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+}
+
+private struct AppMenu: View {
+    @Environment(\.openWindow) private var openWindow
+    @State private var atLogin = LoginItem.on
+    var body: some View {
         Button("Open Tandem") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+        SettingsLink { Text("Settings…") }
+        Toggle("Open at Login", isOn: Binding(get: { atLogin }, set: { LoginItem.set($0); atLogin = LoginItem.on })).onAppear { atLogin = LoginItem.on }
         Button("Quit Tandem") { NSApp.terminate(nil) }
+    }
+}
+
+enum LoginItem {
+    static var on: Bool { SMAppService.mainApp.status == .enabled }
+    static func set(_ want: Bool) {
+        do { try want ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() } catch { log.error("open at login: \(error.localizedDescription)") }
+    }
+}
+
+struct MenuIcon: View {
+    @ObservedObject var app: AppModel
+    var body: some View { if let p = app.selected { Dot(phone: p) } else { Image(systemName: "laptopcomputer.and.iphone") } }
+    private struct Dot: View {
+        @ObservedObject var phone: Phone
+        var body: some View {
+            Image(systemName: phone.online ? "laptopcomputer.and.iphone" : "iphone.slash")
+            if phone.unreadTexts > 0 { Text("\(phone.unreadTexts)") }
+        }
     }
 }
 
@@ -52,7 +100,7 @@ struct MainView: View {
     @State private var adding = false
     var body: some View {
         Group { if let p = app.selected { PhoneView(phone: p, adding: $adding) } else { AddPhone() } }
-            .frame(minWidth: 400, minHeight: 520)
+            .frame(minWidth: 460, minHeight: 520)
             .onAppear { app.openMain = { openWindow(id: "main") } }
             .sheet(isPresented: $adding) {
                 VStack(spacing: 0) { AddPhone(); Divider(); HStack { Spacer(); Button("Done") { adding = false }.keyboardShortcut(.cancelAction) }.padding(12) }.frame(width: 420, height: 460)
@@ -160,15 +208,15 @@ struct PhoneView: View {
                     HStack(alignment: .top) { Text(e); Spacer(); Button { phone.problem = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).help("Dismiss") }
                         .padding(10).background(.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
                 }
-                Picker("", selection: $app.tab) { Text("Calls").tag(0); Text("Contacts").tag(1); Text("Notifications").tag(2); Text("Files").tag(3) }.pickerStyle(.segmented).labelsHidden()
+                Picker("", selection: $app.tab) { Text("Calls").tag(0); Text(phone.unreadTexts > 0 ? "Messages (\(phone.unreadTexts))" : "Messages").tag(4); Text("Contacts").tag(1); Text("Notifications").tag(2); Text("Files").tag(3) }.pickerStyle(.segmented).labelsHidden()
             }.padding(20)
             Divider()
-            switch app.tab { case 0: CallsTab(phone: phone); case 1: ContactsTab(phone: phone); case 2: NotesTab(phone: phone); default: FilesTab(phone: phone) }
+            switch app.tab { case 0: CallsTab(phone: phone); case 1: ContactsTab(phone: phone); case 2: NotesTab(phone: phone); case 4: MessagesTab(phone: phone); default: FilesTab(phone: phone) }
         }
     }
 }
 
-private struct Hint: View {
+struct Hint: View {
     let title, text: String
     var body: some View { VStack(spacing: 6) { Text(title).font(.headline); Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center) }.padding(30).frame(maxWidth: .infinity, maxHeight: .infinity) }
 }
@@ -184,6 +232,7 @@ struct CallRow: View {
             VStack(alignment: .leading, spacing: 1) { Text(title).foregroundStyle(missed ? .red : .primary); Text(detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
             Spacer()
             if let when { Text(when, format: .relative(presentation: .named)).font(.callout).foregroundStyle(.secondary) }
+            Button { app.message(phone, number, title == number ? "" : title) } label: { Image(systemName: "message.fill") }.buttonStyle(.borderless).help("Message \(title)").disabled(!phone.online || !phone.canText || number.isEmpty)
             Button { app.dial(phone, number) } label: { Image(systemName: "phone.fill") }.buttonStyle(.borderless).help("Call \(title)").disabled(!phone.online || !phone.canCall || number.isEmpty)
         }.padding(.vertical, 3)
     }
@@ -316,26 +365,55 @@ struct SettingsView: View {
     @AppStorage("banners") private var banners = true
     @AppStorage("clipboard") private var clip = true
     @AppStorage("ringMac") private var ring = true
-    @AppStorage("callAudio") private var bt = ""
+    @State private var bt = ""
+    @State private var atLogin = LoginItem.on
     @State private var devices: [(name: String, address: String)] = []
     var body: some View {
         Form {
+            Section { Toggle("Open at login", isOn: Binding(get: { atLogin }, set: { LoginItem.set($0); atLogin = LoginItem.on })) } footer: { Text("Tandem stays in the menu bar when its window is closed.").foregroundStyle(.secondary) }
             Section("Mirroring") {
                 Toggle("Play phone sound on this Mac", isOn: $sound)
                 Picker("Picture", selection: $side) { Text("Smoother").tag(1280); Text("Balanced").tag(1920); Text("Sharpest").tag(2400) }
             }
             Section {
                 Toggle("Ring on this Mac", isOn: $ring)
-                Picker("Hear and speak through", selection: Binding(get: { bt }, set: { bt = $0; app.setCallAudio($0.isEmpty ? nil : $0) })) {
-                    Text("The phone").tag(""); ForEach(devices, id: \.address) { Text("This Mac, over Bluetooth (\($0.name))").tag($0.address) }
+                if let p = app.selected {
+                    if !devices.isEmpty {
+                        Picker("Hear and speak through", selection: Binding(get: { bt }, set: { bt = $0; app.setCallAudio(p, $0) })) {
+                            Text("The phone").tag(""); ForEach(devices, id: \.address) { Text("This Mac, over Bluetooth (\($0.name))").tag($0.address) }
+                        }
+                        if !bt.isEmpty { CallAudioState(audio: app.audio) }
+                    } else { BluetoothRow(setup: app.bluetooth, phone: p) { app.setCallAudio(p, $0); load() } }
                 }
-                if !bt.isEmpty { CallAudioState(audio: app.audio) }
-            } header: { Text("Calls") } footer: { Text("Pair the phone once in System Settings, Bluetooth. After that, calls you answer or place on the Mac use its speaker and microphone. Calls you pick up on the phone stay there.").foregroundStyle(.secondary) }
+            } header: { Text("Calls") } footer: { Text("Set up Bluetooth once. After that, calls you answer or place on the Mac use its speaker and microphone. Calls you pick up on the phone stay there.").foregroundStyle(.secondary) }
             Section("Sharing") {
                 Toggle("Show phone notifications", isOn: $banners)
                 Toggle("Copy on Mac, paste on phone", isOn: $clip)
             }
-        }.formStyle(.grouped).frame(width: 480, height: 440).onAppear { devices = HandsFree.phones() }
+        }.formStyle(.grouped).frame(width: 480, height: 440).onAppear(perform: load).onChange(of: app.selectedID) { load() }
+    }
+    private func load() { guard let p = app.selected else { return }; devices = HandsFree.entries(for: app.btName(p)); bt = app.callAudio(p) }
+}
+
+struct BluetoothRow: View {
+    @ObservedObject var setup: BluetoothSetup
+    @ObservedObject var phone: Phone
+    let done: (String) -> Void
+    var body: some View {
+        switch setup.step {
+        case .asking, .looking, .pairing:
+            HStack { ProgressView().controlSize(.small); Text(setup.step == .asking ? "Tap Allow on the phone…" : setup.step == .looking ? "Looking for \(phone.name)…" : "Pairing…"); Spacer(); Button("Cancel") { setup.cancel() } }
+        case .confirm(let code):
+            VStack(alignment: .leading, spacing: 8) {
+                Text(code.prefix(3) + " " + code.suffix(3)).font(.system(.title, design: .monospaced).weight(.semibold))
+                HStack { Text("Tap Pair on the phone now, if it shows this number."); Spacer(); Button("Cancel") { setup.cancel() } }
+            }
+        default:
+            VStack(alignment: .leading, spacing: 6) {
+                HStack { Text("Talk through this Mac"); Spacer(); Button("Set Up Bluetooth…") { setup.start(phone, finished: done) }.disabled(!phone.online) }
+                if case .failed(let why) = setup.step { Text(why).foregroundStyle(.orange) }
+            }
+        }
     }
 }
 

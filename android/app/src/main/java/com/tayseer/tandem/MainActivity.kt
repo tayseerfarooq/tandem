@@ -17,6 +17,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
         add(Manifest.permission.ANSWER_PHONE_CALLS); add(Manifest.permission.CALL_PHONE); add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     }
+
+    private val messages = listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -155,6 +158,10 @@ class MainActivity : ComponentActivity() {
             // After two refusals Android stops asking, so fall back to the settings page.
             if (Hub.store.prefs.getBoolean("asked", false) && basics.none { !Hub.has(it) && shouldShowRequestPermissionRationale(it) }) appInfo()
             else { Hub.store.prefs.edit().putBoolean("asked", true).apply(); ask.launch(basics.toTypedArray()) }
+        },
+        Perm(Icons.AutoMirrored.Rounded.Message, "Messages", "Read and send texts from the Mac", messages.all { Hub.has(it) }) {
+            if (Hub.store.prefs.getBoolean("askedTexts", false) && messages.none { !Hub.has(it) && shouldShowRequestPermissionRationale(it) }) appInfo()
+            else { Hub.store.prefs.edit().putBoolean("askedTexts", true).apply(); ask.launch(messages.toTypedArray()) }
         },
         Perm(Icons.Rounded.TouchApp, "Mouse and keyboard", if (ControlService.live != null) "The Mac can tap and type while mirroring" else "Turn on Tandem in Accessibility. If it's greyed out, open App info, then ⋮, then Allow restricted settings",
             ControlService.live != null) { open(Settings.ACTION_ACCESSIBILITY_SETTINGS) },

@@ -67,6 +67,7 @@ class LinkService : Service() {
         runCatching { unregisterReceiver(battery) }
         runCatching { unregisterReceiver(lock) }
         if (watching) contentResolver.unregisterContentObserver(contacts)
+        if (watchingTexts) contentResolver.unregisterContentObserver(texts)
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
         registration?.let { runCatching { nsd.unregisterService(it) } }
         runCatching { server?.close() }
@@ -129,8 +130,18 @@ class LinkService : Service() {
         override fun onChange(self: Boolean) { Hub.main.removeCallbacks(send); Hub.main.postDelayed(send, 3000) }
     }
     private var watching = false
+    private val texts = object : android.database.ContentObserver(Hub.main) {
+        private val send = Runnable { thread { if (Hub.links.isNotEmpty()) Hub.broadcast(Hub.texts.list()) } }
+        override fun onChange(self: Boolean) { Hub.main.removeCallbacks(send); Hub.main.postDelayed(send, 600) }
+    }
+    private var watchingTexts = false
     /** Called again whenever permissions may have changed. */
     fun watchContacts() {
+        if (!watchingTexts && Hub.texts.allowed) {
+            watchingTexts = true
+            contentResolver.registerContentObserver(android.provider.Telephony.Sms.CONTENT_URI, true, texts)
+            texts.onChange(false)
+        }
         if (watching || !Hub.has(android.Manifest.permission.READ_CONTACTS)) return
         watching = true
         contentResolver.registerContentObserver(android.provider.ContactsContract.Contacts.CONTENT_URI, true, contacts)

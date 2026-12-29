@@ -15,10 +15,16 @@ Tandem is two small native apps, one for the Mac and one for the phone. They fin
 - **Control.** Click, drag, scroll and type. Paste from the Mac. Back, Home and Recents have buttons and shortcuts.
 - **Unlocking.** If the phone is locked, type its PIN on the Mac. The PIN is used once and never saved.
 - **Calls.** Answer, decline and dial from the Mac, with country codes, recent calls and synced contacts.
+- **Messages.** Read your texts as they arrive and reply from your own number. One-time codes get their own notification, and one click copies them.
 - **Call audio.** Talk through the Mac's microphone and speakers over Bluetooth. *Experimental, see below.*
 - **Notifications.** They appear in Notification Center, and you can reply to messages there.
+- **Menu bar.** Battery, the latest code, recent texts and calls, and Answer or Hang Up. It can open at login and stays on when the window is closed.
 - **Clipboard and files.** Copy on the Mac and paste on the phone. Drop files on the window to send them. On the phone, use Share, then **Send to Mac**.
 
+<p align="center">
+  <img src="docs/messages.png" width="300" alt="Text conversations from the phone, with unread ones marked">
+  <img src="docs/chat.png" width="300" alt="A text conversation on the Mac">
+</p>
 <p align="center">
   <img src="docs/call.png" width="330" alt="An incoming call shown on the Mac">
 </p>
@@ -64,11 +70,13 @@ adb shell appops set com.tayseer.tandem PROJECT_MEDIA allow
 
 After that, your paired Mac can show the phone's screen without anyone tapping the phone.
 
-**Call audio.** Pair the phone in System Settings, Bluetooth. Then in Tandem open Settings, Calls, and choose **This Mac**. Bluetooth connects only for calls you answer or place on the Mac.
+**Call audio.** In Tandem on the Mac, open Settings, Calls, and click **Set Up Bluetooth**. Tap Allow on the phone, then Pair if both show the same number. Tandem only ever uses that phone, never your other Bluetooth devices. Bluetooth connects only for calls you answer or place on the Mac.
 
 ## Limits
 
 - Call audio relies on macOS's old hands-free API and **has not been confirmed on a real call yet**. Reports are welcome.
+- Messages covers SMS. Picture messages (MMS) and RCS chats aren't shown, and reading a text on the Mac doesn't mark it read on the phone. WhatsApp and similar apps appear under Notifications.
+- Texts are sent from your SIM, so your carrier's normal prices apply.
 - Screens that apps protect, such as banking apps, show as black. That is Android's rule.
 - Android 15 and later hides the text of some sensitive notifications from other apps.
 - From Android 15, locking the phone ends the sharing session.
@@ -81,6 +89,7 @@ After that, your paired Mac can show the phone's screen without anyone tapping t
 - The phone accepts a new pairing only while its pairing screen is open. The six digits come from a P-256 key agreement in which the Mac commits to its key first, so a device in the middle can't steer both screens to the same number.
 - Each later connection proves both sides hold the pair key, then makes fresh AES-256-GCM keys.
 - Pair keys live in the Mac's Keychain and behind the Android Keystore.
+- Texts, contacts and call history are kept in memory on the Mac and never written to its disk. Notifications you allow are kept by macOS as usual.
 - The Mac can touch the phone only while it is showing the phone's screen.
 - Clipboard entries that password managers mark as secret are not sent.
 

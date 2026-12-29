@@ -45,7 +45,7 @@ class Calls(private val ctx: Context) {
             .also { Hub.broadcast(it) }
     }
 
-    private fun name(n: String): String {
+    fun name(n: String): String {
         if (n.isEmpty() || !Hub.has(Manifest.permission.READ_CONTACTS)) return ""
         return runCatching {
             ctx.contentResolver.query(Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(n)),

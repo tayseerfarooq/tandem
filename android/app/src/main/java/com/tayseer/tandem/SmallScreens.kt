@@ -1,10 +1,15 @@
 package com.tayseer.tandem
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.KeyguardManager
 import android.app.PendingIntent
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -60,6 +65,50 @@ class ConsentActivity : Activity() {
     override fun onActivityResult(r: Int, code: Int, data: Intent?) { if (r == round) done(code, data) }
 
     private fun done(code: Int, data: Intent?) { LinkService.live?.consent(code, data); finish() }
+}
+
+/** Makes the phone findable over Bluetooth for two minutes, so the Mac can pair with it for call audio. */
+class FindableActivity : Activity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        if (b == null) begin()
+    }
+
+    /** Asked again: this closes a question that was still open, which must not count as a no. */
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); begin() }
+
+    private var round = 1
+    private fun begin() {
+        round++
+        val need = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
+        if (need.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) ask() else requestPermissions(need, round)
+    }
+
+    override fun onRequestPermissionsResult(r: Int, p: Array<out String>, g: IntArray) {
+        if (r != round || g.isEmpty()) return
+        if (g.all { it == PackageManager.PERMISSION_GRANTED }) ask() else done(false)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun ask() {
+        runCatching {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), round)
+        }.onFailure { done(false) }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(r: Int, code: Int, data: Intent?) { if (r == round) done(code != RESULT_CANCELED) }
+
+    @SuppressLint("MissingPermission")
+    private fun done(ok: Boolean) {
+        val name = if (ok) runCatching { getSystemService(BluetoothManager::class.java).adapter.name }.getOrNull().orEmpty() else ""
+        val mac = intent.getStringExtra("mac")
+        // Some phones hide again as soon as their Bluetooth settings screen comes back, so leave to the home screen instead.
+        if (ok) runCatching { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        Hub.links.firstOrNull { it.macName == mac }?.send(json("btReady", "ok" to ok, "name" to name))
+        finish()
+    }
 }
 
 private fun Activity.toMac(what: String) =

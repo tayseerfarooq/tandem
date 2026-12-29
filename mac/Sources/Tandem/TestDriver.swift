@@ -32,11 +32,15 @@ enum TestDriver {
             case "drop": p!.link?.close()
             case "tab": app.tab = Int(arg)!
             case "reply": let n = p!.notes.first { $0.canReply }; p!.send("notifReply", ["key": n?.id ?? "", "text": arg])
+            case "code": say("code \(Code.find(in: arg) ?? "-")")
+            case "chat": p!.openChat(number: arg, name: "")
+            case "unchat": p!.closeChat()
+            case "sms": p!.sendText(arg)
             case "clip": p!.send("clip", ["text": arg])
             case "file": p!.sendFiles([URL(fileURLWithPath: arg)])
             default: break
             }
-            say("\(a[0]) | code=\(app.pairing?.code ?? "-") err=\(app.pairing?.error ?? "-") online=\(p?.online ?? false) mirror=\(p?.mirror ?? "-") size=\(p?.video ?? .zero) frames=\(p?.picture.frames ?? 0) sound=\(p?.sound.chunks ?? 0) locked=\(p?.locked ?? false) unlockErr=\(p?.unlockProblem ?? "-") call=\(p?.call.map { "\($0.state)/\($0.title)/in:\($0.incoming)" } ?? "-") notes=\(p?.notes.map { "\($0.app):\($0.title):\($0.text.prefix(40)):reply=\($0.canReply)" } ?? []) log=\(p?.log.count ?? 0) people=\(p?.people.prefix(4).map { "\($0.name):\($0.number)" } ?? []) sim=\(p?.country.id ?? "-") countries=\(Country.all.count) files=\(p?.transfers.map { "\($0.name):\($0.state)" } ?? []) caps=\(p?.canControl ?? false),\(p?.canNotify ?? false),\(p?.canCall ?? false),\(p?.canAudio ?? false) problem=\(p?.problem ?? "-")")
+            say("\(a[0]) | code=\(app.pairing?.code ?? "-") err=\(app.pairing?.error ?? "-") online=\(p?.online ?? false) mirror=\(p?.mirror ?? "-") size=\(p?.video ?? .zero) frames=\(p?.picture.frames ?? 0) sound=\(p?.sound.chunks ?? 0) locked=\(p?.locked ?? false) unlockErr=\(p?.unlockProblem ?? "-") call=\(p?.call.map { "\($0.state)/\($0.title)/in:\($0.incoming)" } ?? "-") notes=\(p?.notes.map { "\($0.app):\($0.title):\($0.text.prefix(40)):reply=\($0.canReply)" } ?? []) log=\(p?.log.count ?? 0) people=\(p?.people.prefix(4).map { "\($0.name):\($0.number)" } ?? []) canText=\(p?.canText ?? false) texts=\(p?.texts.map { "\($0.title):\($0.text.prefix(24)):u\(p!.unread($0))" } ?? []) code=\(p?.code?.code ?? "-") chat=\(p?.chat.map { "\($0.id)/\($0.title)" } ?? "-") msgs=\(p?.messages.map { "\($0.out ? ">" : "<")\($0.text.prefix(30))" } ?? []) out=\(p?.outgoing.map { "\($0.state):\($0.why)" } ?? []) sim=\(p?.country.id ?? "-") countries=\(Country.all.count) files=\(p?.transfers.map { "\($0.name):\($0.state)" } ?? []) caps=\(p?.canControl ?? false),\(p?.canNotify ?? false),\(p?.canCall ?? false),\(p?.canAudio ?? false) problem=\(p?.problem ?? "-")")
         }
     }
 }

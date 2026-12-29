@@ -35,6 +35,7 @@ object Hub {
     lateinit var store: Store; private set
     lateinit var files: Files; private set
     lateinit var calls: Calls; private set
+    lateinit var texts: Texts; private set
     val ui = MutableStateFlow(Ui())
     val links = CopyOnWriteArrayList<Link>()
     val main = Handler(Looper.getMainLooper())
@@ -44,7 +45,7 @@ object Hub {
     @Synchronized fun init(ctx: Context) {
         if (ready) return
         ready = true
-        app = ctx.applicationContext; store = Store(app); files = Files(app); calls = Calls(app)
+        app = ctx.applicationContext; store = Store(app); files = Files(app); calls = Calls(app); texts = Texts(app)
         ui.update { it.copy(macs = store.macs()) }
     }
 
@@ -107,7 +108,7 @@ object Hub {
             "charging" to ((b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0),
             "canControl" to (ControlService.live != null), "canNotify" to (NotifyService.live != null),
             "canCall" to (has(Manifest.permission.ANSWER_PHONE_CALLS) && has(Manifest.permission.READ_PHONE_STATE)),
-            "canAudio" to has(Manifest.permission.RECORD_AUDIO), "mirroring" to (LinkService.live?.mirror != null)).put("locked", locked).put("sim", app.getSystemService(android.telephony.TelephonyManager::class.java).run { simCountryIso.orEmpty().ifEmpty { networkCountryIso.orEmpty() } }.uppercase()).put("ip", wifiIp()).put("port", ui.value.port)
+            "canText" to texts.allowed, "canAudio" to has(Manifest.permission.RECORD_AUDIO), "mirroring" to (LinkService.live?.mirror != null)).put("locked", locked).put("sim", app.getSystemService(android.telephony.TelephonyManager::class.java).run { simCountryIso.orEmpty().ifEmpty { networkCountryIso.orEmpty() } }.uppercase()).put("ip", wifiIp()).put("port", ui.value.port)
     }
 
     fun onMessage(l: Link, m: JSONObject) {
@@ -129,11 +130,26 @@ object Hub {
             "hangup" -> calls.hangup()
             "dial" -> calls.dial(m.getString("number"), l)
             "callLog" -> l.send(calls.log())
+            "texts" -> l.send(texts.list())
+            "thread" -> l.send(texts.thread(m.getLong("id")))
+            "sendText" -> texts.send(m.getString("number"), m.getString("text"), m.getString("key"), m.optLong("id"), l)
             "allContacts" -> l.send(calls.contacts())
             "contacts" -> l.send(calls.search(m.getString("q")))
             "notifReply" -> NotifyService.live?.reply(m.getString("key"), m.getString("text"))
             "notifDismiss" -> NotifyService.live?.dismiss(m.getString("key"))
             "clip" -> main.post { setClip(m.getString("text")) }
+            "btCheck" -> main.post {       // the phone's list can lag a moment behind the Mac's
+                val want = m.getString("mac").filter { it.isLetterOrDigit() }.uppercase()
+                fun look(n: Int) {
+                    @SuppressLint("MissingPermission")
+                    val ok = runCatching { app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.bondedDevices.any { it.address.replace(":", "").uppercase() == want } }.getOrDefault(false)
+                    if (ok || n == 0) l.send(json("btBonded", "ok" to ok)) else main.postDelayed({ look(n - 1) }, 500)
+                }
+                look(10)
+            }
+            "btSetup" -> main.post { runCatching {
+                (ControlService.live ?: LinkService.live ?: app).startActivity(Intent(app, FindableActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("mac", l.macName))
+            } }
             "ring" -> main.post { ring(m.optBoolean("on", true)) }
             "file" -> files.begin(l, m)
             "fileEnd" -> files.end(l, m)
