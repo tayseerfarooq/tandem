@@ -179,6 +179,7 @@ final class Phone: ObservableObject, Identifiable {
                 switch s("why") {
                 case "denied": problem = "Mirroring wasn't allowed on the phone."
                 case "ended": problem = "Mirroring stopped because the phone was locked or sharing was turned off there."
+                case "blocked": problem = "On the phone, open Tandem and turn on Mouse and keyboard. Then mirroring starts without anyone tapping the phone."
                 case "failed": problem = "The phone could not start mirroring. Try again."
                 default: break
                 }

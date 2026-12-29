@@ -16,7 +16,7 @@ Tandem is two small native apps, one for the Mac and one for the phone. They fin
 - **Unlocking.** If the phone is locked, type its PIN on the Mac. The PIN is used once and never saved.
 - **Calls.** Answer, decline and dial from the Mac, with country codes, recent calls and synced contacts.
 - **Messages.** Read your texts as they arrive and reply from your own number. One-time codes get their own notification, and one click copies them.
-- **Call sound.** Talk through the Mac's microphone and speakers, with echo cancelling. No Bluetooth. *New, see below.*
+- **Call sound.** Talk through the Mac's microphone and speakers, with echo cancelling. No Bluetooth. See below for the one-time setup.
 - **Notifications.** They appear in Notification Center, and you can reply to messages there.
 - **Menu bar.** Battery, the latest code, recent texts and calls, and Answer or Hang Up. It can open at login and stays on when the window is closed.
 - **Clipboard and files.** Copy on the Mac and paste on the phone. Drop files on the window to send them. On the phone, use Share, then **Send to Mac**.
@@ -68,7 +68,7 @@ The cable is only needed for installing.
 adb shell appops set com.tayseer.tandem PROJECT_MEDIA allow
 ```
 
-After that, your paired Mac can show the phone's screen without anyone tapping the phone.
+Also keep **Mouse and keyboard** turned on in Tandem on the phone, since that is what lets it start by itself. After that, your paired Mac can show the phone's screen without anyone tapping the phone.
 
 **Talk through the Mac.** With the phone on the cable, open Settings in Tandem on the Mac, then Calls, and click **Start** next to *Call helper on the phone*. **Test** checks both directions without making a call. This needs Android 13 or later, and `adb` on the Mac.
 
@@ -76,7 +76,7 @@ Android lets only the system and adb's shell user touch call sound, so a small h
 
 ## Limits
 
-- Call sound works only where the phone maker allows it. The built-in test passes both ways on a Xiaomi 11 Lite NE, but **it has not been confirmed on a real call yet**. It covers normal phone calls, not WhatsApp or other app calls. Reports are welcome.
+- Call sound works only where the phone maker allows it. Confirmed on a real call, both ways, with a Xiaomi 11 Lite NE. It covers normal phone calls, not WhatsApp or other app calls. Reports are welcome.
 - Messages covers SMS. Picture messages (MMS) and RCS chats aren't shown, and reading a text on the Mac doesn't mark it read on the phone. WhatsApp and similar apps appear under Notifications.
 - Texts are sent from your SIM, so your carrier's normal prices apply.
 - Screens that apps protect, such as banking apps, show as black. That is Android's rule.
@@ -84,7 +84,7 @@ Android lets only the system and adb's shell user touch call sound, so a small h
 - From Android 15, locking the phone ends the sharing session.
 - Android doesn't let apps read the clipboard in the background. To copy from phone to Mac, use the **Clipboard to Mac** quick settings tile.
 - Remote unlock works with a PIN or password, not a pattern.
-- Tested on a Xiaomi 11 Lite NE (Android 13) for pairing, mirroring, call history and the call sound test, and on an Android 15 emulator for everything except call sound.
+- Tested on a Xiaomi 11 Lite NE (Android 13) for pairing, mirroring, call history and call sound, and on an Android 15 emulator for everything except call sound.
 
 ## How it stays private
 

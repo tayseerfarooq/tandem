@@ -41,7 +41,7 @@ class LinkService : Service() {
         Hub.init(this)
         getSystemService(NotificationManager::class.java).run {
             createNotificationChannel(NotificationChannel("link", "Connection", NotificationManager.IMPORTANCE_MIN))
-            createNotificationChannel(NotificationChannel("ask", "Requests from your Mac", NotificationManager.IMPORTANCE_HIGH))
+            deleteNotificationChannel("ask")          // from older versions
         }
         goForeground(false)
         live = this
@@ -184,18 +184,22 @@ class LinkService : Service() {
         @Suppress("DEPRECATION")
         getSystemService(PowerManager::class.java).newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "tandem:ask").acquire(8_000)
-        val ask = Intent(this, ConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val control = ControlService.live
-        // Android only lets background apps open a screen in some cases; an enabled accessibility service is one.
-        if (control != null || Hub.isForeground) (control ?: this).startActivity(ask)
-        else getSystemService(NotificationManager::class.java).notify(2, Notification.Builder(this, "ask")
-            .setSmallIcon(R.drawable.ic_stat).setAutoCancel(true).setTimeoutAfter(60_000)
-            .setContentTitle("${l.macName} wants to show this screen").setContentText("Tap to start mirroring")
-            .setContentIntent(PendingIntent.getActivity(this, 1, ask, PendingIntent.FLAG_IMMUTABLE)).build())
+        openConsent(ask0, 16)
+    }
+
+    /**
+     * Android only lets background apps open a screen in some cases; an enabled accessibility service is one.
+     * After a restart or an update that service can take a few seconds to come back, so wait for it. Never asks on the phone.
+     */
+    private fun openConsent(ask: Pair<Link, JSONObject>, left: Int) {
+        if (wanted !== ask) return
+        val from = ControlService.live ?: if (Hub.isForeground) this else null
+        if (from != null) from.startActivity(Intent(this, ConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        else if (left > 0) Hub.main.postDelayed({ openConsent(ask, left - 1) }, 500)
+        else { wanted = null; ask.first.send(json("mirror", "state" to "off", "why" to "blocked")) }
     }
 
     fun consent(code: Int, data: Intent?) {
-        getSystemService(NotificationManager::class.java).cancel(2)
         val (l, m) = wanted ?: return
         wanted = null
         if (code != Activity.RESULT_OK || data == null) { l.send(json("mirror", "state" to "off", "why" to "denied")); return }
